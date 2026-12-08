@@ -817,7 +817,7 @@ function u_script(name) {
         {
           bg: 'diner', props: [{ type: 'table', food: 'pizza', x: 430, y: 392, s: 1.7 }],
           cast: [D(285, { st: 'sit', casual: true }), { id: 'leo', x: 575, y: 388, s: 1.3, f: -1, st: 'sit', casual: true }],
-          cap: 'Axel Cruz used to box for a living. Now he runs a small gym in Brooklyn and raises his son Leo alone.',
+          cap: 'Axel Samm used to box for a living. Now he runs a small gym in Brooklyn and raises his son Leo alone.',
           bub: [{ who: 'leo', text: 'Dad, can we get pizza after?', at: [610, 150] }]
         },
         {
