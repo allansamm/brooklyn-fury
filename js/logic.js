@@ -141,7 +141,7 @@ function genProps(w) {
   }
   // breakables
   if (!st.arena) {
-    const kinds = st.theme === 'docks' ? ['crate', 'barrel', 'can'] : ['can', 'box', 'booth', 'hydrant'];
+    const kinds = (st.theme === 'docks' || st.theme === 'harbor') ? ['crate', 'barrel', 'can'] : st.theme === 'beach' ? ['can', 'crate', 'box'] : ['can', 'box', 'booth', 'hydrant'];
     for (let x = RI(300, 420); x < w.len - 160; x += RI(260, 520)) {
       if (tx.some(t => Math.abs(t - x) < 100)) continue;
       const hp = RI(2, 3);
@@ -149,7 +149,7 @@ function genProps(w) {
     }
   }
   // decals
-  if (st.theme !== 'docks') { const n = RI(3, 4); for (let i = 0; i < n; i++) P.push(mk('manhole', R(300, Math.max(400, w.len - 300)), R(420, 480))); }
+  if (st.theme === 'city') { const n = RI(3, 4); for (let i = 0; i < n; i++) P.push(mk('manhole', R(300, Math.max(400, w.len - 300)), R(420, 480))); }
   if (st.tod === 'night') { const n = RI(5, 8); for (let i = 0; i < n; i++) P.push(mk('puddle', R(100, w.len - 100), R(400, 500))); }
   // Leo in the final story stage
   if (!st.arena && (st.waves || []).some(v => v.boss)) P.push(mk('leo', w.len - 140, 388));
@@ -765,21 +765,38 @@ function l_botAttack(f) {
   l_startAtk(f, names[i]);
   f.chainN = (i + 1) % 3; f.chainT = 999; f.botLeft--;
 }
+// ---- bot anti-stuck: every goal the bot walks to is watched. If the bot stops getting closer
+// to it for ~75 ticks (blocked by a table, a screen edge ...), that goal is banned for 10 s so
+// the bot picks something else instead of pushing against an obstacle forever.
+let l_bid = 0;
+const l_goalId = o => o._bid || (o._bid = ++l_bid);
+function l_botBanned(w, f, key) { return !!(f.ban && f.ban[key] > w.frame); }
+function l_botGoal(w, f, key, tx, ty, banTicks) {
+  const d = Math.abs(tx - f.x) + Math.abs(ty - f.y);
+  if (f.goalKey !== key) { f.goalKey = key; f.goalD = d; f.goalT = 0; return true; }
+  if (d < f.goalD - 1.5) { f.goalD = d; f.goalT = 0; return true; }
+  if (++f.goalT > 75) { (f.ban || (f.ban = {}))[key] = w.frame + (banTicks || 600); f.goalKey = null; return false; }
+  return true;
+}
 function l_botAI(w, f) {
   const humans = l_humans(w).filter(h => !h.out);
   const p1 = humans.find(h => !h.dead) || null;
   const enemies = l_liveEnemies(w);
   const spd = f.speed;
-  // revive a downed human (once per stage)
-  if (!w.reviveUsed) {
+  const loX = w.camX + 24, hiX = w.camX + W - 24;
+  // just came back on from the left edge: walk in first
+  if (f.enter) { l_steer(f, w.camX + 90, clamp(f.y, YMIN, YMAX), spd); f.facing = 1; return; }
+  // revive a downed human (once per stage), from whichever side can be reached on screen
+  if (!w.reviveUsed && !l_botBanned(w, f, 'rev')) {
     const down = humans.find(h => h.dead && h.state === 'down');
     if (down) {
-      const sx = f.x < down.x ? -1 : 1;
-      const tx = down.x + sx * 30;
-      if (Math.abs(tx - f.x) < 8 && Math.abs(down.y - f.y) < 10) {
-        setState(f, 'revive'); f.reviveTarget = down; f.facing = -sx; f.vx = 0; f.vy = 0; return;
+      let sx = f.x < down.x ? -1 : 1;
+      if (down.x + sx * 30 < loX || down.x + sx * 30 > hiX) sx = -sx;
+      const tx = clamp(down.x + sx * 30, loX, hiX);
+      if (Math.abs(tx - f.x) < 10 && Math.abs(down.y - f.y) < 12) {
+        setState(f, 'revive'); f.reviveTarget = down; f.facing = sign(down.x - f.x) || -sx; f.vx = 0; f.vy = 0; return;
       }
-      l_steer(f, tx, down.y, spd * 1.1); f.facing = sign(down.x - f.x) || f.facing; return;
+      if (l_botGoal(w, f, 'rev', tx, down.y)) { l_steer(f, tx, down.y, spd * 1.1); f.facing = sign(down.x - f.x) || f.facing; return; }
     }
   }
   // block when an enemy winds up in front
@@ -795,10 +812,9 @@ function l_botAI(w, f) {
   }
   // eat when hurt: below 50% the bot goes for reachable (on-screen) food. It only leaves the
   // last food for the player when the player is low as well.
-  const loX = w.camX + 24, hiX = w.camX + W - 24;
   if (f.hp < f.maxHp * 0.5) {
-    const foods = w.items.filter(it => it.kind === 'food' && it.x > loX && it.x < hiX);
-    const tabs = w.props.filter(p => p.type === 'table' && p.food && p.x > loX && p.x < hiX);
+    const foods = w.items.filter(it => it.kind === 'food' && it.x > loX && it.x < hiX && !l_botBanned(w, f, 'i' + l_goalId(it)));
+    const tabs = w.props.filter(p => p.type === 'table' && p.food && p.x > loX && p.x < hiX && !l_botBanned(w, f, 'i' + l_goalId(p)));
     const count = foods.length + tabs.length;
     if (count > 0 && (!p1 || p1.hp >= p1.maxHp * 0.5 || count > 1)) {
       let best = null, bd = 700, bx = 0, by = 0;
@@ -808,7 +824,7 @@ function l_botAI(w, f) {
         if (best.type === 'table' ? (Math.abs(best.x - f.x) < 70 && Math.abs(best.y - f.y) < 44) : (Math.abs(bx - f.x) < 24 && Math.abs(by - f.y) < 16)) {
           if (l_tryPickup(w, f)) return;
         }
-        l_steer(f, bx, by, spd); f.facing = sign(bx - f.x) || f.facing; return;
+        if (l_botGoal(w, f, 'i' + l_goalId(best), bx, by)) { l_steer(f, bx, by, spd); f.facing = sign(bx - f.x) || f.facing; return; }
       }
     }
   }
@@ -817,7 +833,7 @@ function l_botAI(w, f) {
   if (!f.weapon) {
     let wpn = null, wd = 300;
     for (const it of w.items) {
-      if (it.kind !== 'weapon' || it.z > 14 || it.x < loX || it.x > hiX) continue;
+      if (it.kind !== 'weapon' || it.z > 14 || it.flying || it.x < loX || it.x > hiX || l_botBanned(w, f, 'i' + l_goalId(it))) continue;
       const d = Math.abs(it.x - f.x) + Math.abs(it.y - f.y);
       if (p1 && !p1.weapon && Math.abs(it.x - p1.x) + Math.abs(it.y - p1.y) < d) continue;
       if (d < wd) { wd = d; wpn = it; }
@@ -825,8 +841,7 @@ function l_botAI(w, f) {
     const crowded = enemies.some(e => Math.abs(e.x - f.x) < 60 && Math.abs(e.y - f.y) < 20 && hittable(e));
     if (wpn && !crowded) {
       if (Math.abs(wpn.x - f.x) < 22 && Math.abs(wpn.y - f.y) < 14) { f.vx = 0; f.vy = 0; l_takeItem(w, f, wpn); return; }
-      l_steer(f, wpn.x, wpn.y, spd * 1.1); if (f.vx) f.facing = sign(f.vx);
-      return;
+      if (l_botGoal(w, f, 'i' + l_goalId(wpn), wpn.x, wpn.y)) { l_steer(f, wpn.x, wpn.y, spd * 1.1); if (f.vx) f.facing = sign(f.vx); return; }
     }
   }
   // fight the nearest enemy that is on screen. Enemies outside the screen are never chased:
@@ -835,7 +850,7 @@ function l_botAI(w, f) {
   for (const e of enemies) {
     const onScreen = e.x > w.camX + 20 && e.x < w.camX + W - 20;
     const d = Math.abs(e.x - f.x) + Math.abs(e.y - f.y) * 2;
-    if (onScreen) { if (d < best) { best = d; tgt = e; } }
+    if (onScreen) { if (d < best && !l_botBanned(w, f, 'f' + e.id)) { best = d; tgt = e; } }
     else if (d < lureD) { lureD = d; lure = e; }
   }
   if (!tgt && lure) {
@@ -849,20 +864,24 @@ function l_botAI(w, f) {
     return;
   }
   if (tgt && best < 560) {
-    const side = sign(tgt.x - f.x) || f.facing;
-    const wx = clamp(tgt.x - side * 48, w.camX + 24, w.camX + W - 24);
-    const aligned = Math.abs(tgt.y - f.y) < 10 && Math.abs(Math.abs(tgt.x - f.x) - 48) < 14;
+    let side = sign(tgt.x - f.x) || f.facing;
+    // the fighting spot must be on screen: if the edge cuts it off, fight from the other side
+    if (tgt.x - side * 48 < loX || tgt.x - side * 48 > hiX) side = -side;
+    const wx = clamp(tgt.x - side * 48, loX, hiX);
+    const adx = Math.abs(tgt.x - f.x), face = sign(tgt.x - f.x) || side;
+    const aligned = Math.abs(tgt.y - f.y) < 10 && adx > 26 && adx < 66;
     if (aligned) {
-      f.vx = 0; f.vy = 0; f.facing = side;
+      f.vx = 0; f.vy = 0; f.facing = face; f.goalKey = null;
       if (f.cd <= 0 && hittable(tgt)) l_botAttack(f);
-    } else { l_steer(f, wx, tgt.y, spd); if (!f.vx) f.facing = side; else f.facing = sign(f.vx); }
+    } else if (l_botGoal(w, f, 'f' + tgt.id, wx, tgt.y, 150)) { l_steer(f, wx, tgt.y, spd); if (!f.vx) f.facing = face; else f.facing = sign(f.vx); }
     return;
   }
   // follow the player
   if (p1) {
     if (!f.followSide) f.followSide = f.x < p1.x ? -1 : 1;
     if (f.followDy == null) f.followDy = rand(-25, 25);
-    const tx = p1.x + f.followSide * 85, ty = clamp(p1.y + f.followDy, YMIN, YMAX);
+    if (p1.x + f.followSide * 85 < w.camX + 40 || p1.x + f.followSide * 85 > w.camX + W - 40) f.followSide = -f.followSide; // stay on screen
+    const tx = clamp(p1.x + f.followSide * 85, w.camX + 40, w.camX + W - 40), ty = clamp(p1.y + f.followDy, YMIN, YMAX);
     const far = Math.abs(f.x - p1.x) > 300;
     if (Math.abs(f.x - tx) > 40 || Math.abs(f.y - ty) > 25) { l_steer(f, tx, ty, far ? spd * 1.3 : spd); if (f.vx) f.facing = sign(f.vx); }
     else { f.facing = p1.facing; }
