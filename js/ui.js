@@ -1098,11 +1098,11 @@ u_scenes.howto = {
     txt(c, 'MENUS: ARROWS + ENTER, ESC = BACK', 244, 490, 12, '#8a8aa0', 'center', true, false);
     const tips = [
       ['COMBO', 'Tap punch three times: jab, cross, uppercut. Punch or kick in the air for a jump kick.'],
-      ['BLOCK', 'Hold block to stop fists from the front. Weapons and bullets still chip you.'],
+      ['BLOCK', 'Hold block to stop fists from the front. Block + kick = slide kick that trips enemies.'],
       ['GRAB', 'Walk into an unarmed enemy. Then punch to knee, kick to throw.'],
       ['FLAME', 'Costs 5% health and never kills you. It wipes regular enemies and hurts bosses. Recharges over time, or at once with an energy item.'],
       ['FOOD', 'Stand on food and press punch. Hot dogs and pretzels give 10% health, pizza and steak 15%. At tables you can eat when hurt.'],
-      ['WEAPONS', 'Bat, knife and sword break after a few hits. Pick up with punch.'],
+      ['WEAPONS', 'Pick up with punch; they break after a few hits. Block + punch throws it at enemies.'],
       ['LOOT', 'Smash cans, crates and booths. 1UP every 20,000 points.'],
       ['TEAM', 'A helper bot or Player 2 can revive you once per stage.']
     ];

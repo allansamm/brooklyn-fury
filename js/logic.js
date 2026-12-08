@@ -7,7 +7,14 @@
 //   w.winT, w.fightT, w.slow (ticks of slow motion left), w.gunCd.
 // =====================================================================
 
-const L_ATK = { throw: { wind: 0, act: 1, rec: 14, pose: 'upper', snd: 'heavy', noHit: true } };
+const L_ATK = {
+  throw: { wind: 0, act: 1, rec: 14, pose: 'upper', snd: 'heavy', noHit: true },
+  // slide kick (block + kick): low slide along the ground that sweeps enemies off their feet
+  slide: { wind: 3, act: 16, rec: 12, dmg: 22, r0: -10, r1: 72, kd: true, push: 3, pose: 'slide', snd: 'kick' },
+  // weapon throw (block + punch while armed): the weapon flies forward as a projectile
+  wthrow: { wind: 6, act: 1, rec: 12, pose: 'cross', snd: 'swing', noHit: true }
+};
+const L_THROW_DMG = { bat: 40, knife: 32, sword: 50 };
 // solid props: [half width, half depth]
 const L_SOLID = { table: [46, 16], can: [14, 10], box: [16, 10], booth: [18, 12], hydrant: [11, 8], crate: [22, 12], barrel: [16, 10] };
 let l_uid = 1;
@@ -440,6 +447,7 @@ function l_atkAct(w, f, a, A) {
   if (A.lunge) f.vx = f.facing * A.lunge * 2;
   if (A.weapon && f.weapon !== 'gun') Sound.play('swing');
   if (a.name === 'flame') l_flameBlast(w, f);
+  if (a.name === 'wthrow') l_throwWeapon(w, f);
   if (A.shoot) l_fireBullet(w, f, A.shoot);
 }
 function l_hitProp(w, f, p, A, a) {
@@ -550,6 +558,10 @@ function l_attackTick(w, f) {
   if (!a) { setState(f, 'idle'); return; }
   const A = ATK[a.name] || L_ATK[a.name];
   if (a.name === 'jkick' || a.name === 'e_jkick') f.jk = Math.max(1, a.wind + a.act - a.t);
+  else if (a.name === 'slide' && a.t < a.wind + a.act) { // glide along the ground, slowing down (~110 px)
+    f.vx = f.facing * Math.max(0, 8 - a.t * 0.4); f.vy = 0;
+    if (a.t % 3 === 0) l_dust(w, f.x - f.facing * 10, f.y);
+  }
   else if (f.z < 1) { f.vx *= 0.8; f.vy *= 0.8; }
   if (a.name === 'flame' && a.t < a.wind) { // rising: burning fist crackles with electricity
     const fx = f.x + f.facing * 24 * f.scale, fz = f.z + 78 * f.scale;
@@ -598,6 +610,36 @@ function l_heroPunch(f) {
   f.chainN = (i + 1) % 3; f.chainT = 999;
 }
 function l_heroKick(f) { f.chainN = 0; f.chainT = 0; l_startAtk(f, 'kick'); }
+// block + kick = slide kick; block + punch while armed = throw the weapon
+function l_comboMoves(f, dx) {
+  if (!Input.held(f.ctrl, 'block')) return false;
+  if (f.bufK > 0) { f.bufK = 0; if (dx) f.facing = dx; l_heroSlide(f); return true; }
+  if (f.bufP > 0 && f.weapon) { f.bufP = 0; if (dx) f.facing = dx; l_heroThrow(f); return true; }
+  return false;
+}
+function l_heroSlide(f) { f.chainN = 0; f.chainT = 0; l_startAtk(f, 'slide'); f.vy = 0; Sound.play('swing'); }
+function l_heroThrow(f) { f.chainN = 0; f.chainT = 0; l_startAtk(f, 'wthrow'); f.vx = 0; f.vy = 0; }
+// the held weapon leaves the hand and flies forward; it becomes a 'flying' item (see l_flyingItem)
+function l_throwWeapon(w, f) {
+  if (!f.weapon) return;
+  w.items.push({ kind: 'weapon', sub: f.weapon, x: f.x + f.facing * 30 * f.scale, y: f.y, z: 62 * f.scale, vz: 0, t: 0, life: 900,
+    dur: Math.max(0, (f.wdur || 1) - 1), flying: true, vx: f.facing * 13, owner: f, hits: [], spin: 0 });
+  f.weapon = null; f.wdur = 0;
+  Sound.play('swing');
+}
+function l_flyingItem(w, it) {
+  it.x += it.vx; it.spin += 0.6; it.z = Math.max(18, it.z - 0.15);
+  const dmg = (L_THROW_DMG[it.sub] || 30) * ((it.owner && it.owner.dmgMul) || 1);
+  for (const e of w.fighters) {
+    if (e.team === 'hero' || !hittable(e) || it.hits.includes(e.id)) continue;
+    if (Math.abs(e.x - it.x) > 26 * e.scale || Math.abs(e.y - it.y) > 20 || Math.abs((e.z || 0) + 50 * e.scale - it.z) > 55) continue;
+    it.hits.push(e.id);
+    l_dmgEnemy(w, it.owner || null, e, dmg, { kd: true, heavy: true, snd: 'heavy', weapon: true });
+    it.x -= sign(it.vx) * 10; it.flying = false; it.vx = 0; it.vz = 4; // bounce off and drop
+    return;
+  }
+  if (it.x < w.camX + 8 || it.x > w.camX + W - 8) { it.flying = false; it.vx = 0; it.x = clamp(it.x, w.camX + 20, w.camX + W - 20); it.vz = 1; }
+}
 function l_grabbable(e) {
   return e.team === 'enemy' && !e.dead && !e.boss && !e.mini && !e.weapon && e.z < 2 &&
     (e.state === 'idle' || e.state === 'walk' || e.state === 'hurt' || e.state === 'block');
@@ -615,6 +657,7 @@ function l_heroControl(w, f) {
   const dy = (Input.held(c, 'down') ? 1 : 0) - (Input.held(c, 'up') ? 1 : 0);
   if (f.bufF > 0) { f.bufF = 0; if (l_canFlame(f)) { l_startFlame(f); return; } }
   if (f.bufJ > 0) { f.bufJ = 0; l_startJump(f, dx, dy); return; }
+  if (l_comboMoves(f, dx)) return;
   if (f.bufP > 0) {
     f.bufP = 0;
     if (l_tryPickup(w, f)) return;
@@ -659,6 +702,7 @@ function l_blockTick(w, f) {
     const dx = (Input.held(c, 'right') ? 1 : 0) - (Input.held(c, 'left') ? 1 : 0);
     if (dx) f.facing = dx;
     if (f.bufF > 0) { f.bufF = 0; if (l_canFlame(f)) { l_startFlame(f); return; } }
+    if (l_comboMoves(f, dx)) return;
     if (!Input.held(c, 'block')) setState(f, 'idle');
   } else if (f.st >= f.blockDur) setState(f, 'idle');
 }
@@ -873,7 +917,7 @@ function l_enemyAI(w, f) {
   // unarmed enemies look for a weapon lying around
   if (!f.weapon && !f.mini) {
     let it = null, bd = 221;
-    for (const q of w.items) if (q.kind === 'weapon') { const d = Math.abs(q.x - f.x) + Math.abs(q.y - f.y); if (d < bd) { bd = d; it = q; } }
+    for (const q of w.items) if (q.kind === 'weapon' && !q.flying && q.z < 14) { const d = Math.abs(q.x - f.x) + Math.abs(q.y - f.y); if (d < bd) { bd = d; it = q; } }
     if (it) {
       if (Math.abs(it.x - f.x) < 18 && Math.abs(it.y - f.y) < 12) {
         w.items.splice(w.items.indexOf(it), 1);
@@ -1211,9 +1255,15 @@ function l_items(w) {
   for (let i = w.items.length - 1; i >= 0; i--) {
     const it = w.items[i];
     it.t++; it.life--;
+    if (it.flying) { l_flyingItem(w, it); continue; }
     if (it.z > 0 || it.vz !== 0) {
       it.vz -= GRAV * 0.8; it.z += it.vz;
-      if (it.z <= 0) { it.z = 0; it.vz = Math.abs(it.vz) > 2 ? -it.vz * 0.4 : 0; }
+      if (it.z <= 0) {
+        it.z = 0; it.vz = Math.abs(it.vz) > 2 ? -it.vz * 0.4 : 0;
+        if (it.owner && it.dur <= 0 && it.vz === 0) { // a worn-out thrown weapon breaks on landing
+          Sound.play('break'); l_debris(w, it.x, it.y, '#c9a26a', 6); w.items.splice(i, 1); continue;
+        }
+      }
     }
     if (it.life <= 0) { w.items.splice(i, 1); continue; }
     if (it.kind !== 'points' && it.kind !== 'oneup' && it.kind !== 'energy') continue;
