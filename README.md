@@ -26,6 +26,10 @@ Then open the address it prints and press Enter.
 | Flame punch | Space | H |
 | Pause | Esc | Esc |
 
+### Phones and tablets
+
+Touch controls switch on automatically on touch screens: a joystick on the left half of the screen, PUNCH / KICK / JUMP / BLOCK / FLAME buttons on the right and a pause button. In menus, tap an item to choose it. Turn the phone sideways for the best view.
+
 ## Features
 
 - Story mode: 4 stages (Downtown, The Docks, The Bronx, Club Moretti), mini-bosses, a two-phase final boss and comic-book cutscenes
@@ -41,4 +45,5 @@ Then open the address it prints and press Enter.
 - `js/art.js`: all drawing (characters, backgrounds, effects)
 - `js/logic.js`: gameplay, AI, combat, waves
 - `js/ui.js`: main loop, menus, HUD, cutscenes
+- `js/touch.js`: on-screen touch controls for phones and tablets
 - `SPEC.md`: the design spec the modules follow
