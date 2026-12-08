@@ -489,7 +489,10 @@ function renderWorld(c, w) {
     else if (e.k === 1) a_drawItemWorld(c, o, o.x - camX, o.y - (o.z || 0), T);
     else if (e.k === 2) {
       if (o.dead && o.team === 'enemy' && o.state === 'down' && (o.st || 0) > 12 && ((o.st >> 2) & 1)) continue;
+      const leap = o.state === 'attack' && o.atk && o.atk.name === 'flame';
+      if (leap) a_flameAura(c, o, o.x - camX, o.y - (o.z || 0), T, true);
       drawFighter(c, o, o.x - camX, o.y - (o.z || 0));
+      if (leap) a_flameAura(c, o, o.x - camX, o.y - (o.z || 0), T, false);
     }
     else if (e.k === 3) a_drawPigeon(c, o, o.x - camX, o.y - o.z);
     else a_drawPaper(c, o, o.x - camX, o.y - (3 + Math.abs(Math.sin(o.t * 0.08 + o.ph)) * 11));
@@ -1253,6 +1256,58 @@ function a_fedora(c, col) {
   c.beginPath(); c.moveTo(-10, -1); c.lineTo(-8.5, -12); c.quadraticCurveTo(-3, -15.5, 0, -12.5); c.quadraticCurveTo(4, -15, 8.5, -12); c.lineTo(10, -1); c.closePath(); c.fill(); c.stroke();
   c.fillStyle = shade(col, 0.3); c.fillRect(-10, -4.5, 20, 3.5);
 }
+// ---- flame punch leap: fiery aura, motion trail and electric arcs around the hero ----
+function a_flameAura(c, f, sx, sy, T, behind) {
+  const s = f.scale || 1, a = f.atk, prog = a ? Math.min(1, a.t / Math.max(1, a.wind)) : 1;
+  const cy = sy - 55 * s;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  if (behind) {
+    // motion trail: fading fire ghosts along the path below the hero
+    for (let k = 1; k <= 4; k++) {
+      const gy = cy + k * 13 * Math.min(1, (f.z || 0) / 40), al = (0.38 - k * 0.07) * (0.6 + 0.4 * prog);
+      a_glowAt(c, k < 3 ? '#ff9a30' : '#ff4a10', sx - (f.facing || 1) * k * 4, gy, 30 * s, al, 46 * s);
+    }
+    a_glowAt(c, '#ff7a20', sx, cy, 66 * s, 0.8 * prog, 80 * s);    // outer fire aura
+    a_glowAt(c, '#ffcf60', sx, cy, 36 * s, 0.45 * prog, 56 * s);   // hot inner aura
+    a_glowAt(c, '#6fb4ff', sx, cy, 48 * s, 0.45 * prog, 62 * s);   // electric blue halo
+  } else {
+    // white-hot fist
+    const fx = sx + (f.facing || 1) * 26 * s, fy = sy - 80 * s, flick = 0.75 + 0.25 * Math.sin(T * 0.9);
+    a_glowAt(c, '#ffd27a', fx, fy, 26 * s * flick, 0.9);
+    a_glowAt(c, '#ffffff', fx, fy, 10 * s, 0.95);
+    // crackling arcs hugging the body
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let i = 0; i < 3; i++) {
+      const ang = Math.random() * A_TAU, r1 = 24 * s, r2 = 50 * s;
+      const pts = a_boltPts(sx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1 * 1.5, sx + Math.cos(ang + 1.1) * r2, cy + Math.sin(ang + 1.1) * r2 * 1.5, 11);
+      a_strokeBolt(c, pts, 1.6, Math.max(0.5, prog));
+    }
+  }
+  c.restore();
+}
+// jagged lightning path between two points (midpoint displacement)
+function a_boltPts(x1, y1, x2, y2, disp) {
+  let pts = [[x1, y1], [x2, y2]];
+  for (let it = 0; it < 5; it++) {
+    const n = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i - 1], p1 = pts[i], dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy) || 1;
+      const off = (Math.random() * 2 - 1) * disp;
+      n.push([(p0[0] + p1[0]) / 2 - dy / len * off, (p0[1] + p1[1]) / 2 + dx / len * off], p1);
+    }
+    pts = n; disp *= 0.55;
+  }
+  return pts;
+}
+// draw a bolt in 3 additive layers: wide blue glow, bright blue body, white-hot core
+function a_strokeBolt(c, pts, w, al) {
+  const path = () => { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); };
+  c.globalAlpha = 1;
+  path(); c.lineWidth = w * 9; c.strokeStyle = 'rgba(70,120,255,' + (0.16 * al) + ')'; c.stroke();
+  path(); c.lineWidth = w * 4; c.strokeStyle = 'rgba(130,190,255,' + (0.55 * al) + ')'; c.stroke();
+  path(); c.lineWidth = Math.max(1, w * 1.3); c.strokeStyle = 'rgba(255,255,255,' + Math.min(1, 0.95 * al) + ')'; c.stroke();
+}
+
 function a_drawParts(c, w, camX, T) {
   for (const p of (w.parts || [])) {
     const sx = p.x - camX, sy = p.y - (p.z || 0);
@@ -1280,6 +1335,24 @@ function a_drawParts(c, w, camX, T) {
       case 'debris': c.globalAlpha = lf; c.save(); c.translate(sx, sy); c.rotate(p.rot || 0); c.fillStyle = col; c.fillRect(-sz, -sz * 0.6, sz * 2, sz * 1.2); c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 1; c.strokeRect(-sz, -sz * 0.6, sz * 2, sz * 1.2); c.restore(); break;
       case 'drop': c.globalAlpha = lf * 0.85; c.fillStyle = col; c.beginPath(); c.arc(sx, sy, Math.max(1, sz), 0, A_TAU); c.fill(); break;
       case 'ring': c.globalAlpha = lf; c.strokeStyle = col; c.lineWidth = 1 + 3 * lf; c.beginPath(); c.arc(sx, sy, Math.max(1, sz), 0, A_TAU); c.stroke(); break;
+      case 'bolt': { // lightning: re-jagged every frame so it flickers; size 1 = small arc, 2-3 = sky strike
+        const x2 = (p.tx != null ? p.tx : p.x) - camX, y2 = (p.ty != null ? p.ty : p.y) - (p.tz || 0);
+        const flick = (p.life & 1) ? 1 : 0.7, len = Math.hypot(x2 - sx, y2 - sy);
+        c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round';
+        const pts = a_boltPts(sx, sy, x2, y2, Math.min(60, len * 0.18));
+        a_strokeBolt(c, pts, sz, lf * flick);
+        if (sz >= 2) { // forks
+          for (let k = 0; k < 3; k++) {
+            const q = pts[2 + Math.floor(Math.random() * (pts.length - 4))], bl = len * (0.12 + Math.random() * 0.18);
+            const ang = Math.atan2(y2 - sy, x2 - sx) + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.6);
+            a_strokeBolt(c, a_boltPts(q[0], q[1], q[0] + Math.cos(ang) * bl, q[1] + Math.sin(ang) * bl, bl * 0.25), sz * 0.5, lf * flick * 0.8);
+          }
+          a_glowAt(c, '#7fb8ff', x2, y2, 22 + sz * 10, 0.75 * lf);   // impact flash
+          a_glowAt(c, '#ffffff', x2, y2, 8 + sz * 4, 0.95 * lf, 5 + sz * 2);
+          a_glowAt(c, '#9fcfff', sx, sy, 30 + sz * 6, 0.35 * lf);    // glow where it leaves the sky
+        }
+        c.restore(); break;
+      }
       case 'pow': {
         const r = sz < 6 ? sz * 22 : sz, t0 = 1 - lf, pop = t0 < 0.15 ? 0.5 + (t0 / 0.15) * 0.6 : 1.1 - Math.min(0.1, (t0 - 0.15) * 0.2);
         c.globalAlpha = lf < 0.25 ? lf * 4 : 1; c.save(); c.translate(sx, sy); c.rotate((p.rot || 0) * 0.3 - 0.1); c.scale(pop, pop);
@@ -1756,7 +1829,8 @@ function drawFighter(c, f, sx, sy) {
     for (const key of A_KEYS) cur[key] += (T[key] - cur[key]) * k;
   }
   c.save();
-  if (f.inv > 0 && f.team === 'hero' && (((an / 3) | 0) & 1)) c.globalAlpha = 0.3;
+  const superMove = state === 'attack' && f.atk && f.atk.name === 'flame'; // stays solid during the flame leap
+  if (f.inv > 0 && f.team === 'hero' && !superMove && (((an / 3) | 0) & 1)) c.globalAlpha = 0.3;
   const flash = f.flash > 0 && 'filter' in c;
   if (flash) c.filter = 'brightness(2.4) saturate(0.4)';
   c.translate(sx, sy); c.scale(face * sc, sc);

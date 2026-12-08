@@ -198,6 +198,13 @@ function l_flameFx(w, f) {
     addPart(w, { type: 'flame', x: f.x, y: f.y + rand(-6, 6), z: rand(20, 70), vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.25, vz: rand(-0.5, 2.5), g: -0.02, life: randi(26, 44), size: rand(16, 34), grow: -0.45, color: '#ffb030' });
   }
   addPart(w, { type: 'ring', x: f.x, y: f.y, z: 40, life: 24, size: 20, grow: 9, color: '#ffd070' });
+  // lightning: bolts rain down from the sky around the blast, plus an electric ring
+  for (let i = 0; i < 6; i++) {
+    const tx = f.x + rand(-170, 170), ty = clamp(f.y + rand(-30, 30), YMIN, YMAX);
+    addPart(w, { type: 'bolt', x: tx + rand(-40, 40), y: ty, z: 300 + rand(0, 60), tx, ty, tz: rand(0, 30), life: randi(10, 16), size: 2 });
+  }
+  addPart(w, { type: 'bolt', x: f.x, y: f.y, z: 340, tx: f.x + f.facing * 20, ty: f.y, tz: f.z + 80, life: 14, size: 3 });
+  addPart(w, { type: 'ring', x: f.x, y: f.y, z: 40, life: 18, size: 30, grow: 12, color: '#9fd4ff' });
   addPart(w, { type: 'ring', x: f.x, y: f.y, z: 40, life: 34, size: 10, grow: 6, color: '#ff7a30' });
   for (let i = 0; i < 12; i++) addPart(w, { type: 'smoke', x: f.x + rand(-60, 60), y: f.y + rand(-20, 20), z: rand(20, 80), vx: rand(-1, 1), vz: rand(0.5, 1.5), life: 50, size: 14, grow: 0.8, color: '#777777' });
   l_sparks(w, f.x, f.y, 50, 12, '#ffcc66', 9);
@@ -485,8 +492,9 @@ function l_atkHits(w, f, a, A) {
   }
 }
 function l_flameBlast(w, f) {
-  Sound.play('flame');
-  w.flash = 0.6; w.flashCol = 'rgba(255,140,40,';
+  Sound.play('flame'); Sound.play('thunder');
+  Sound.nz(0.12, 0.9, 'highpass', 2500, 900); // lightning crack
+  w.flash = 0.75; w.flashCol = 'rgba(255,190,120,';
   w.shake = Math.max(w.shake, 14); w.freeze = Math.max(w.freeze, 4);
   l_flameFx(w, f);
   w.bullets = w.bullets.filter(b => Math.abs(b.x - f.x) > 200 || Math.abs(b.y - f.y) > 80);
@@ -497,6 +505,7 @@ function l_flameBlast(w, f) {
     if (e.boss && e.inv > 0) continue;
     e.flash = 10; Sound.hit('flame');
     l_registerHit(w, f, e);
+    addPart(w, { type: 'bolt', x: e.x + rand(-30, 30), y: e.y, z: 320, tx: e.x, ty: e.y, tz: 60 * e.scale, life: 16, size: 3 }); // bolt strikes the enemy
     addPart(w, { type: 'star', x: e.x, y: e.y + 1, z: 60 * e.scale, life: 10, size: 34, rot: rand(0, 6) });
     if (e.boss || e.mini) {
       e.hp -= e.boss ? e.maxHp / 6 + 0.01 : e.maxHp / 3 + 0.01;
@@ -542,6 +551,11 @@ function l_attackTick(w, f) {
   const A = ATK[a.name] || L_ATK[a.name];
   if (a.name === 'jkick') f.jk = Math.max(1, a.wind + a.act - a.t);
   else if (f.z < 1) { f.vx *= 0.8; f.vy *= 0.8; }
+  if (a.name === 'flame' && a.t < a.wind) { // rising: burning fist crackles with electricity
+    const fx = f.x + f.facing * 24 * f.scale, fz = f.z + 78 * f.scale;
+    addPart(w, { type: 'flame', x: fx + rand(-6, 6), y: f.y, z: fz + rand(-6, 6), vx: -f.facing * rand(0.5, 2), vz: rand(-1, 1), g: -0.02, life: randi(12, 20), size: rand(10, 18), grow: -0.5, color: '#ffb030' });
+    if (a.t % 3 === 0) addPart(w, { type: 'bolt', x: fx, y: f.y, z: fz, tx: fx + rand(-46, 46), ty: f.y, tz: fz + rand(-40, 40), life: 5, size: 1 });
+  }
   if (a.t === a.wind) l_atkAct(w, f, a, A);
   if (a.t >= a.wind && a.t < a.wind + a.act) l_atkHits(w, f, a, A);
   a.t++;
@@ -565,7 +579,10 @@ function l_startFlame(f) {
   f.hp -= f.maxHp * 0.05; f.flameCd = FLAME_CD;
   f.chainN = 0; f.chainT = 0;
   l_startAtk(f, 'flame');
-  f.inv = Math.max(f.inv, 38);
+  f.inv = Math.max(f.inv, 40);
+  // leap: rise for the 12-tick wind-up, blast near the top, land as the move ends (~33 ticks airborne)
+  f.vz = 9; f.z = Math.max(f.z, 0.5); f.vx = f.facing * 1.2; f.vy = 0;
+  Sound.play('charge');
 }
 function l_startJump(f, dx, dy) {
   setState(f, 'jump');
