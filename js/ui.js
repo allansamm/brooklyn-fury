@@ -44,7 +44,8 @@ function u_lookOf(id) {
   if (!u_s.looks) {
     u_s.looks = {
       danny: HEROES.danny.look, marcus: HEROES.marcus.look, kat: HEROES.kat.look, leo: LEO_LOOK,
-      boss: BOSS_LOOK(1), rocco: ENEMIES.rocco.look(), thug: ENEMIES.thug.look()
+      boss: BOSS_LOOK(1), rocco: ENEMIES.rocco.look(), thug: ENEMIES.thug.look(),
+      brutus: ENEMIES.brutus.look(), lucky: ENEMIES.lucky.look()
     };
   }
   return u_s.looks[id] || HEROES.danny.look;
@@ -62,7 +63,8 @@ function u_toggleFullscreen() {
 // ---------------------------------------------------------------------
 function u_makeTitleWorld() {
   u_guard('titleWorld', () => {
-    const w = createWorld(STAGES[3], 3);
+    const ci = Math.max(0, STAGES.findIndex(s => s.club)); // the night-rain Club Moretti street
+    const w = createWorld(STAGES[ci], ci);
     w.fighters = []; w.items = []; w.parts = []; w.bullets = []; w.floats = []; w.msgs = [];
     w.props = (w.props || []).filter(p => p.type !== 'leo');
     w.spawnQ = []; w.lock = null; w.camX = 0; w.shake = 0; w.flash = 0; w.freeze = 0; w.combo = null; w.lastHit = null;
@@ -723,9 +725,56 @@ function u_pClub(c, w, h) {
   c.strokeStyle = '#9a1020'; c.lineWidth = 4; c.beginPath(); c.moveTo(300, 322); c.quadraticCurveTo(275, 345, 250, 361); c.moveTo(560, 322); c.quadraticCurveTo(585, 345, 610, 361); c.stroke();
   c.fillStyle = 'rgba(255,60,160,0.07)'; for (let i = 0; i < 8; i++) c.fillRect(r() * w, 340 + r() * 90, 60, 3);
 }
+// foggy night harbor: the docks panel under a cold fog, with a lighthouse beam
+function u_pHarbor(c, w, h) {
+  u_pDocks(c, w, h);
+  c.fillStyle = 'rgba(20,28,44,0.55)'; c.fillRect(0, 0, w, h);
+  const fg = c.createLinearGradient(0, 150, 0, 340); fg.addColorStop(0, 'rgba(170,185,205,0)'); fg.addColorStop(1, 'rgba(170,185,205,0.45)');
+  c.fillStyle = fg; c.fillRect(0, 150, w, 190);
+  c.fillStyle = '#d8d8e0'; c.fillRect(686, 150, 16, 90); c.fillStyle = '#b02020'; c.fillRect(686, 170, 16, 12); c.fillRect(686, 200, 16, 12);
+  c.fillStyle = '#2a2a34'; c.fillRect(682, 140, 24, 12);
+  u_glow(c, 694, 146, 40, 'rgba(255,240,180,A)', 0.8);
+  c.save(); c.globalCompositeOperation = 'lighter';
+  const b = c.createLinearGradient(694, 146, 400, 120); b.addColorStop(0, 'rgba(255,240,190,0.35)'); b.addColorStop(1, 'rgba(255,240,190,0)');
+  c.fillStyle = b; c.beginPath(); c.moveTo(694, 146); c.lineTo(380, 90); c.lineTo(380, 160); c.closePath(); c.fill(); c.restore();
+}
+// sunny Coney Island beach: ocean, sand, boardwalk, Ferris wheel and coaster on the horizon
+function u_pBeach(c, w, h) {
+  const g = c.createLinearGradient(0, 0, 0, 230); g.addColorStop(0, '#3f8ee0'); g.addColorStop(1, '#bfe4ff'); c.fillStyle = g; c.fillRect(0, 0, w, 230);
+  u_glow(c, 130, 70, 90, 'rgba(255,250,200,A)', 0.9); c.fillStyle = '#fff6c0'; c.beginPath(); c.arc(130, 70, 28, 0, Math.PI * 2); c.fill();
+  // Ferris wheel
+  const fx = 620, fy = 140, R = 78;
+  c.strokeStyle = '#d23a3a'; c.lineWidth = 4; c.beginPath(); c.arc(fx, fy, R, 0, Math.PI * 2); c.stroke();
+  c.lineWidth = 1.5; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx + Math.cos(a) * R, fy + Math.sin(a) * R); c.stroke();
+    c.fillStyle = ['#ffd23a', '#3aa0ff', '#ff6ab0'][i % 3]; c.fillRect(fx + Math.cos(a) * R - 6, fy + Math.sin(a) * R, 12, 10); }
+  c.strokeStyle = '#7a2a2a'; c.lineWidth = 5; c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx - 50, 232); c.moveTo(fx, fy); c.lineTo(fx + 50, 232); c.stroke();
+  // roller coaster
+  c.strokeStyle = '#e8e0d0'; c.lineWidth = 3; c.beginPath(); c.moveTo(720, 232);
+  for (let x = 720; x <= w; x += 4) c.lineTo(x, 150 + Math.sin((x - 720) / 26) * 40 + (x - 720) * 0.1); c.stroke();
+  c.lineWidth = 1; for (let x = 724; x < w; x += 14) { c.beginPath(); c.moveTo(x, 232); c.lineTo(x, 152 + Math.sin((x - 720) / 26) * 40 + (x - 720) * 0.1); c.stroke(); }
+  // ocean with wave lines
+  const sea = c.createLinearGradient(0, 230, 0, 300); sea.addColorStop(0, '#1f6fb0'); sea.addColorStop(1, '#3fa8d8'); c.fillStyle = sea; c.fillRect(0, 230, w, 70);
+  c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 2;
+  for (let y = 244; y < 300; y += 14) { c.beginPath(); for (let x = (y * 7) % 60; x < w; x += 60) { c.moveTo(x, y); c.quadraticCurveTo(x + 10, y - 4, x + 20, y); } c.stroke(); }
+  // a surfer on a wave
+  c.fillStyle = '#ffd23a'; c.beginPath(); c.ellipse(300, 268, 26, 5, -0.1, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#3a2418'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(292, 264); c.lineTo(298, 246); c.lineTo(308, 264); c.moveTo(298, 246); c.lineTo(299, 232); c.moveTo(299, 238); c.lineTo(286, 244); c.moveTo(299, 238); c.lineTo(312, 236); c.stroke();
+  c.fillStyle = '#c68642'; c.beginPath(); c.arc(299, 228, 5, 0, Math.PI * 2); c.fill();
+  // sand
+  const sd = c.createLinearGradient(0, 300, 0, h); sd.addColorStop(0, '#f0dca0'); sd.addColorStop(1, '#d8bc78'); c.fillStyle = sd; c.fillRect(0, 300, w, h - 300);
+  const r = rng(53); c.fillStyle = 'rgba(150,110,50,0.25)'; for (let i = 0; i < 160; i++) c.fillRect(r() * w, 305 + r() * (h - 305), 2, 2);
+  // umbrellas + boardwalk planks in front
+  for (const [x, col] of [[90, '#e04040'], [470, '#3a8ae0'], [820, '#ffb020']]) {
+    c.strokeStyle = '#ddd'; c.lineWidth = 3; c.beginPath(); c.moveTo(x, 300); c.lineTo(x + 6, 352); c.stroke();
+    c.fillStyle = col; c.beginPath(); c.moveTo(x - 46, 306); c.quadraticCurveTo(x, 268, x + 46, 306); c.closePath(); c.fill();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(x - 15, 293); c.quadraticCurveTo(x, 280, x + 15, 293); c.lineTo(x + 8, 306); c.lineTo(x - 8, 306); c.closePath(); c.fill();
+  }
+  c.fillStyle = '#9a7048'; c.fillRect(0, 352, w, h - 352);
+  c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 2; for (let x = 0; x < w; x += 46) { c.beginPath(); c.moveTo(x, 352); c.lineTo(x - 20, h); c.stroke(); }
+}
 const u_BG = {
   skyline: (c, w, h) => u_pSkyline(c, w, h, false), sunrise: (c, w, h) => u_pSkyline(c, w, h, true),
-  diner: u_pDiner, alley: u_pAlley, street: u_pStreet, docks: u_pDocks, club: u_pClub
+  diner: u_pDiner, alley: u_pAlley, street: u_pStreet, docks: u_pDocks, club: u_pClub, harbor: u_pHarbor, beach: u_pBeach
 };
 function u_dynBg(c, key, t) { // animated overlays drawn per frame (local panel coords)
   if (key === 'skyline') {
@@ -785,10 +834,20 @@ function u_script(name) {
       bub: [{ who: 'rocco', text: "Pier 17! Just don't hit me again!", at: [590, 190] }]
     }];
     case 'after1': return [{
-      bg: 'docks', cast: [D(430)], cap: 'Leo was already gone. A shipping manifest points north, to the Bronx.',
-      bub: [{ who: 'danny', text: 'Almost there, kid.', at: [450, 150] }]
+      bg: 'docks', cast: [D(430)], cap: "Leo was already gone. A boat log says the Morettis took him out across the harbor.",
+      bub: [{ who: 'danny', text: "Then I'm going across.", at: [450, 150] }]
     }];
     case 'after2': return [{
+      bg: 'harbor', cast: [D(290), { id: 'brutus', x: 575, y: 388, s: 1.5, f: -1, st: 'down' }],
+      cap: 'Brutus cracked. Leo is being held in a beach house near Coney Island.',
+      bub: [{ who: 'brutus', text: 'The boardwalk! Blue house at the end!', at: [590, 190] }]
+    }];
+    case 'after3': return [{
+      bg: 'beach', cast: [D(300), { id: 'lucky', x: 590, y: 388, s: 1.45, f: -1, st: 'down' }],
+      cap: 'The beach house was empty. In Lucky\'s pocket: a matchbook from a club in the Bronx.',
+      bub: [{ who: 'danny', text: 'Almost there, kid.', at: [330, 150] }]
+    }];
+    case 'after4': return [{
       bg: 'alley', cast: [D(330)], cap: "Duke's keys open the back door of Club Moretti. Last stop.",
       bub: [{ who: 'danny', text: "Let's finish this.", at: [360, 150] }]
     }];
