@@ -1,0 +1,5 @@
+# local preview / editor settings
+.claude/
+.vscode/
+.idea/
+*.log
