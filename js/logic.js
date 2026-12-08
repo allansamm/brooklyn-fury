@@ -205,6 +205,17 @@ function l_flameFx(w, f) {
     addPart(w, { type: 'flame', x: f.x, y: f.y + rand(-6, 6), z: rand(20, 70), vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.25, vz: rand(-0.5, 2.5), g: -0.02, life: randi(26, 44), size: rand(16, 34), grow: -0.45, color: '#ffb030' });
   }
   addPart(w, { type: 'ring', x: f.x, y: f.y, z: 40, life: 24, size: 20, grow: 9, color: '#ffd070' });
+  // extra fire: a bigger fireball core, a column shooting up from the hero, and a wave rolling along the ground
+  for (let i = 0; i < 26; i++) {
+    const a = rand(0, Math.PI * 2), s = rand(1, 5);
+    addPart(w, { type: 'flame', x: f.x + f.facing * 20, y: f.y, z: (f.z || 0) + 60 + rand(-20, 20), vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.2, vz: Math.sin(a) * s * 0.5, g: -0.04, life: randi(30, 50), size: rand(26, 44), grow: -0.6, color: '#ffb030' });
+  }
+  for (let i = 0; i < 18; i++) {
+    addPart(w, { type: 'flame', x: f.x + rand(-14, 14), y: f.y + rand(-4, 4), z: rand(0, 30), vx: rand(-0.6, 0.6), vz: rand(3, 7), g: -0.03, life: randi(28, 46), size: rand(16, 30), grow: -0.45, color: '#ffb030' });
+  }
+  for (const dir of [-1, 1]) for (let i = 0; i < 16; i++) {
+    addPart(w, { type: 'flame', x: f.x + dir * rand(10, 40), y: clamp(f.y + rand(-18, 18), YMIN, YMAX), z: rand(2, 14), vx: dir * rand(3, 8), vy: rand(-0.5, 0.5), vz: rand(0.2, 1.4), g: -0.01, life: randi(22, 40), size: rand(14, 26), grow: -0.4, color: '#ff8a20' });
+  }
   // lightning: bolts rain down from the sky around the blast, plus an electric ring
   for (let i = 0; i < 6; i++) {
     const tx = f.x + rand(-170, 170), ty = clamp(f.y + rand(-30, 30), YMIN, YMAX);
@@ -514,6 +525,7 @@ function l_flameBlast(w, f) {
     e.flash = 10; Sound.hit('flame');
     l_registerHit(w, f, e);
     addPart(w, { type: 'bolt', x: e.x + rand(-30, 30), y: e.y, z: 320, tx: e.x, ty: e.y, tz: 60 * e.scale, life: 16, size: 3 }); // bolt strikes the enemy
+    for (let k = 0; k < 8; k++) addPart(w, { type: 'flame', x: e.x + rand(-14, 14), y: e.y, z: rand(20, 90) * e.scale, vx: rand(-1, 1), vz: rand(0.5, 2.5), g: -0.03, life: randi(24, 40), size: rand(14, 24), grow: -0.45, color: '#ffb030' }); // enemy set ablaze
     addPart(w, { type: 'star', x: e.x, y: e.y + 1, z: 60 * e.scale, life: 10, size: 34, rot: rand(0, 6) });
     if (e.boss || e.mini) {
       e.hp -= e.boss ? e.maxHp / 6 + 0.01 : e.maxHp / 3 + 0.01;
