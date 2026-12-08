@@ -463,7 +463,7 @@ function u_startCredits(score, afterRun) {
   add('CREATED BY', 22, '#ff7a3a', 40);
   add('ALLAN SAMM', 36, '#ffffff', 90);
   add('STARRING', 22, '#ff7a3a', 40);
-  add('AXEL CRUZ', 30, '#fff', 38); add('ALEX', 30, '#fff', 38); add('KAT', 30, '#fff', 38); add('LITTLE LEO', 30, '#fff', 80);
+  add('AXEL SAMM', 30, '#fff', 38); add('ALEX SAMM', 30, '#fff', 38); add('KAT', 30, '#fff', 38); add('LITTLE LEO', 30, '#fff', 80);
   add('THE MORETTI FAMILY', 22, '#ff7a3a', 40);
   add('DON CARLO MORETTI', 28, '#fff', 36); add('TONY "THE BULL" MORETTI', 28, '#fff', 36);
   add('ROCCO', 26, '#ddd', 34); add('VIPER', 26, '#ddd', 34); add('DUKE', 26, '#ddd', 34);
