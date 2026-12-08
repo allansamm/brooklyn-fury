@@ -475,6 +475,7 @@ const ATK = {
   flame: { wind: 12, act: 1, rec: 24, pose: 'flame' },
   e_punch: { wind: 16, act: 4, rec: 22, pct: 1, r0: -12, r1: 64, pose: 'cross', snd: 'punch' },
   e_kick: { wind: 18, act: 5, rec: 24, pct: 1, r0: -12, r1: 84, pose: 'kick', snd: 'kick', push: 4 },
+  e_jkick: { wind: 0, act: 22, rec: 0, pct: 2, r0: -15, r1: 80, kd: true, air: true, pose: 'jkick', snd: 'kick' }, // enemy flying kick
   e_knife: { wind: 12, act: 4, rec: 20, pct: 4, r0: -12, r1: 72, pose: 'stab', weapon: true, snd: 'slash' },
   e_bat: { wind: 22, act: 6, rec: 28, pct: 3, r0: -12, r1: 100, kd: true, pose: 'swing', weapon: true, snd: 'heavy' },
   e_sword: { wind: 20, act: 6, rec: 26, pct: 6, r0: -12, r1: 120, kd: true, pose: 'slash', weapon: true, snd: 'slash' },

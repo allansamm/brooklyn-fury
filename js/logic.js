@@ -519,7 +519,7 @@ function l_flameBlast(w, f) {
 
 function l_endAttack(w, f) {
   const a = f.atk, name = a ? a.name : '';
-  if (name === 'jkick') {
+  if (name === 'jkick' || name === 'e_jkick') {
     if (f.z > 1) { setState(f, 'jump'); f.jkUsed = true; } else { setState(f, 'idle'); f.jkUsed = false; }
     return;
   }
@@ -549,7 +549,7 @@ function l_attackTick(w, f) {
   const a = f.atk;
   if (!a) { setState(f, 'idle'); return; }
   const A = ATK[a.name] || L_ATK[a.name];
-  if (a.name === 'jkick') f.jk = Math.max(1, a.wind + a.act - a.t);
+  if (a.name === 'jkick' || a.name === 'e_jkick') f.jk = Math.max(1, a.wind + a.act - a.t);
   else if (f.z < 1) { f.vx *= 0.8; f.vy *= 0.8; }
   if (a.name === 'flame' && a.t < a.wind) { // rising: burning fist crackles with electricity
     const fx = f.x + f.facing * 24 * f.scale, fz = f.z + 78 * f.scale;
@@ -646,6 +646,10 @@ function l_airTick(w, f) {
       f.bufP = 0; f.bufK = 0; f.jkUsed = true;
       l_startAtk(f, 'jkick'); f.jk = 22; f.vx = f.facing * f.speed * 1.3; f.vy = 0;
     }
+  } else if (f.team === 'enemy' && f.jkWant && !f.jkUsed && f.z > 16) {
+    // enemy flying kick: kick out on the way up and fly at the target
+    f.jkWant = false; f.jkUsed = true;
+    l_startAtk(f, 'e_jkick'); f.jk = 22; f.vx = f.facing * f.speed * 2.6; f.vy = 0;
   }
 }
 function l_blockTick(w, f) {
@@ -881,6 +885,13 @@ function l_enemyAI(w, f) {
   }
   f.facing = sign(dx) || f.facing;
   if (f.role === 'attack') {
+    // flying kick from mid range: leap at the hero and kick in the air (not gunmen or bosses)
+    if (f.z < 1 && f.cd <= 12 && Math.abs(dy) < 16 && adx > 100 * f.scale && adx < 230 * f.scale &&
+        hittable(t) && l_slotsFree(w) && Math.random() < 0.045 * diff().aggr) {
+      setState(f, 'jump'); f.facing = sign(dx) || f.facing;
+      f.vz = 8.5; f.z = 0.5; f.vx = f.facing * f.speed * 1.8; f.vy = 0; f.jkWant = true; f.jkUsed = false;
+      Sound.play('swing'); return;
+    }
     const stand = (STAND[f.weapon] || 52) * f.scale;
     const want = t.x - (sign(dx) || f.facing) * stand;
     if (Math.abs(dy) < 12 && Math.abs(adx - stand) < 12) {
@@ -1070,7 +1081,7 @@ function l_land(w, f) {
   }
   f.vz = 0; f.jkUsed = false;
   if (s === 'jump') { setState(f, 'idle'); if (f.team === 'enemy') f.cd = Math.max(f.cd, 25); }
-  else if (s === 'attack' && f.atk && f.atk.name === 'jkick') { f.jk = 0; setState(f, 'idle'); }
+  else if (s === 'attack' && f.atk && (f.atk.name === 'jkick' || f.atk.name === 'e_jkick')) { f.jk = 0; setState(f, 'idle'); if (f.team === 'enemy') f.cd = Math.max(f.cd, 40); }
 }
 function l_bounds(w, f) {
   f.y = clamp(f.y, YMIN, YMAX);
