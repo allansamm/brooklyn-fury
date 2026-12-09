@@ -412,7 +412,8 @@ function l_dmgHero(w, a, h, pct, o) {
   const dir = sign(h.x - fromX) || -h.facing;
   // hit sizes are fixed points on a 100-point scale (punch 1, bat 3 ...), not a share of the
   // hero's max health: heroes have 70 max hp, so they go down about 30% sooner
-  const dmg = pct * diff().dmg * ((a && a.mini) ? 1.5 : 1);
+  // bosses hit for a fixed share of max health: mini-boss 5%, final boss 7%
+  const dmg = (a && (a.mini || a.boss)) ? h.maxHp * (a.boss ? 0.07 : 0.05) : pct * diff().dmg;
   const front = (fromX - h.x) * h.facing > 0;
   if (h.state === 'block' && front && !o.unblockable) {
     const m = o.bullet ? 0.5 : (a && a.boss) ? 0.25 : (o.weapon ? 0.3 : 0);
@@ -1098,6 +1099,7 @@ function l_bossAI(w, f) {
 function l_brain(w, f) {
   if (l_isHuman(f)) l_heroControl(w, f);
   else if (f.ctrl === 'bot') l_botAI(w, f);
+  else if (f.team === 'enemy' && (f.mini || f.boss) && typeof sp_try === 'function' && sp_try(w, f)) return;
   else if (f.boss) l_bossAI(w, f);
   else l_enemyAI(w, f);
 }
@@ -1186,8 +1188,32 @@ function l_physics(w, f) {
     f.vz -= GRAV; f.z += f.vz;
     if (f.z <= 0) l_land(w, f);
   }
-  f.x += f.vx; f.y += f.vy;
+  // soft sand on the beach: everybody walks 20% slower
+  const sand = w.st && w.st.theme === 'beach' && f.state === 'walk' && f.z <= 0 ? 0.8 : 1;
+  f.x += f.vx * sand; f.y += f.vy * sand;
   if (f.state !== 'grabbed') l_bounds(w, f);
+  l_puddleSlip(w, f);
+}
+// harbor: stepping into a puddle makes you slip, fall and lose 3% of max health
+function l_puddleSlip(w, f) {
+  if (f.slipCd > 0) { f.slipCd--; return; }
+  const hb = w.bg && w.bg.hb; if (!hb || !hb.puddles || w.st.theme !== 'harbor') return;
+  if (f.out || f.dead || f.z > 0 || f.inv > 0 || f.enter) return;
+  if (!(f.state === 'walk' || f.state === 'idle' || f.state === 'attack' || f.state === 'block')) return;
+  if (Math.abs(f.vx) + Math.abs(f.vy) < 0.4) return;
+  for (const p of hb.puddles) {
+    const dx = (f.x - p.x) / (p.rx * 0.85), dy = (f.y - p.y) / (Math.max(6, p.ry) * 0.9);
+    if (dx * dx + dy * dy > 1) continue;
+    f.slipCd = 150;
+    const dir = sign(f.vx) || f.facing;
+    l_sparks(w, f.x, f.y, 4, 12, '#cfe2f4', 4);
+    Sound.play('water');
+    f.hp -= f.maxHp * 0.03; f.flash = 6;
+    if (f.hp <= 0) { if (f.team === 'hero') l_koHero(w, f, dir); else l_koEnemy(w, f, null, { dir }); }
+    else l_knock(w, f, dir, 2.5, 5);
+    addPart(w, { type: 'pow', x: f.x, y: f.y + 2, z: 70 * (f.scale || 1), vz: 0.4, life: 24, size: 26, word: 'SLIP!' });
+    return;
+  }
 }
 function l_tick(w, f) {
   f.anim++; f.st++;
@@ -1241,6 +1267,7 @@ function l_tick(w, f) {
     case 'revive': l_reviveTick(w, f); break;
     case 'roar': l_roarTick(w, f); break;
     case 'charge': l_chargeTick(w, f); break;
+    case 'super': sp_tick(w, f); break;
     case 'taunt':
       f.vx = 0; f.vy = 0;
       if (f.st >= 60) setState(f, 'idle');
@@ -1443,6 +1470,7 @@ function updatePlay() {
   for (const f of w.fighters.slice()) l_tick(w, f);
   l_separate(w);
   l_bullets(w);
+  if (typeof sp_update === 'function') sp_update(w);
   l_items(w);
   for (const p of w.props) if (p.shakeT > 0) p.shakeT--;
   l_updateFx(w);

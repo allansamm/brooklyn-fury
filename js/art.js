@@ -493,6 +493,7 @@ function renderWorld(c, w) {
     c.fillStyle = 'rgba(0,0,0,' + (0.38 * k) + ')'; ellipse(c, sx, f.y, 27 * sc * (0.5 + 0.5 * k) * lay, 7.5 * sc * k * (lay > 1 ? 0.9 : 1)); c.fill();
   }
   for (const pg of amb.pigeons) { const sx = pg.x - camX; if (sx < -30 || sx > W + 30) continue; c.fillStyle = 'rgba(0,0,0,0.25)'; ellipse(c, sx, pg.y, 7, 2); c.fill(); }
+  if (typeof sp_drawGround === 'function') sp_drawGround(c, w, camX, T);
 
   // depth-sorted entities
   a_list.length = 0;
@@ -509,9 +510,12 @@ function renderWorld(c, w) {
     else if (e.k === 2) {
       if (o.dead && o.team === 'enemy' && o.state === 'down' && (o.st || 0) > 12 && ((o.st >> 2) & 1)) continue;
       const leap = o.state === 'attack' && o.atk && o.atk.name === 'flame';
+      const sup = o.state === 'super' && typeof sp_drawAura === 'function';
       if (leap) a_flameAura(c, o, o.x - camX, o.y - (o.z || 0), T, true);
+      if (sup) sp_drawAura(c, o, o.x - camX, o.y - (o.z || 0), T, true);
       drawFighter(c, o, o.x - camX, o.y - (o.z || 0));
       if (leap) a_flameAura(c, o, o.x - camX, o.y - (o.z || 0), T, false);
+      if (sup) sp_drawAura(c, o, o.x - camX, o.y - (o.z || 0), T, false);
     }
     else if (e.k === 3) a_drawPigeon(c, o, o.x - camX, o.y - o.z);
     else a_drawPaper(c, o, o.x - camX, o.y - (3 + Math.abs(Math.sin(o.t * 0.08 + o.ph)) * 11));
@@ -534,6 +538,7 @@ function renderWorld(c, w) {
   // soft vignette
   c.globalAlpha = night ? 1 : 0.7; c.drawImage(a_vigSprite(), -A_M, -A_M, W + 2 * A_M, H + 2 * A_M); c.globalAlpha = 1;
 
+  if (typeof sp_drawTop === 'function') sp_drawTop(c, w, camX, T);
   a_drawParts(c, w, camX, T);
   // bullets
   for (const b of (w.bullets || [])) {
@@ -1922,6 +1927,24 @@ function a_target(f, look, o) {
       }
       break;
     }
+    case 'super': {
+      const S = typeof SP !== 'undefined' ? SP[f.kind] : null, wind = !S || st < S.wind, a = S ? st - S.wind : 0, sh = Math.sin(an * 1.7);
+      if (wind) { // powering up: crouched, arms raised, shaking
+        p = a_P({ lean: -0.15, fT: 0.55, fK: 0.9, bT: -0.45, bK: 0.9, fA: 2.3 + sh * 0.08, fE: 0.5, bA: 2.1 - sh * 0.08, bE: 0.6, hd: -0.25, ox: sh * 1.6 });
+        o.mouth = 1; o.brow = 1; o.open = true;
+      } else if (f.kind === 'rocco' && a < 85) {
+        p = a_P({ lean: 0.1, fT: 0.3, fK: 0.3, bT: -0.3, bK: 0.3, fA: 1.6, fE: 0.05, bA: 1.5, bE: 0.1, hd: 0 }); o.mouth = 0.7; o.open = true;
+      } else if (f.kind === 'rocco') {
+        p = a_P({ lean: -0.1 + sh * 0.08, fT: 0.2, fK: 0.3, bT: -0.25, bK: 0.3, fA: 0.4, fE: 0.6, bA: 0.3, bE: 0.6, hd: -0.3 + sh * 0.1 }); o.eyes = 'squint';
+      } else if (f.kind === 'bull' && f.z > 0) {
+        p = a_P({ lean: 0.2, fT: 1.3, fK: 1.8, bT: 0.6, bK: 1.8, fA: 2.8, fE: 0.3, bA: 2.6, bE: 0.3, hd: -0.2 }); o.air = true; o.mouth = 1; o.open = true;
+      } else if (f.kind === 'bull' || f.kind === 'brutus') { // slam
+        p = a_P({ lean: 0.55, fT: 0.9, fK: 1.3, bT: -0.6, bK: 1.1, fA: 0.4, fE: 0.2, bA: 0.3, bE: 0.3, hd: 0.15 }); o.mouth = 0.8; o.open = true; o.brow = 1;
+      } else { // throw / slash / shoot / flick: arm thrust forward
+        p = a_P({ lean: 0.3, fT: 0.75, fK: 0.5, bT: -0.55, bK: 0.35, fA: 1.55, fE: 0.05, bA: 0.5, bE: 1.0, hd: 0.05 }); o.mouth = 0.6; o.open = true; o.brow = 1;
+      }
+      break;
+    }
     case 'taunt': {
       p = a_P({ lean: -0.08, fT: 0.3, fK: 0.2, bT: -0.35, bK: 0.2, fA: 1.1 + Math.sin(an * 0.25) * 0.1, fE: 2.4, bA: 0.9, bE: 2.3, hd: -0.05 });
       o.ty = Math.abs(Math.sin(an * 0.2)) * 1.5; o.smile = 1; o.mouth = 0.3; o.open = true; break;
@@ -2826,6 +2849,12 @@ function a_stick(c, x, y, s, o) {
   const h1 = o.h1 || [5, shY + 17], h2 = o.h2 || [-5, shY + 17];
   arm(h2[0], h2[1]);
   a_bar(c, 0, hipY, 0, shY, 9.5, shirt);
+  if (o.logo) { // iute mark on the back, drawn un-mirrored
+    c.save(); c.translate(-3.2, (hipY + shY) / 2 - 1.5); c.scale(f, 1);
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(0, 0, 4.4, 0, A_TAU); c.fill();
+    a_iuteMark(c, 0, 0, 3.7);
+    c.restore();
+  }
   if (o.after) o.after(c, shY);
   arm(h1[0], h1[1]);
   c.fillStyle = skin; c.strokeStyle = OUT; c.lineWidth = 1.2; c.beginPath(); c.arc(1, hdY, 5.6, 0, A_TAU); c.fill(); c.stroke();
@@ -2876,7 +2905,7 @@ function a_genHarbor(w, bg, tod, rnd) {
   }
   hb.fishers.forEach((f, i) => hb.edge.push({ k: 'fisher', x: f.x, y: f.y, i }));
   hb.edge.sort((a, b) => a.y - b.y);
-  for (let x = 160; x < len - 100; x += R(170, 320)) { const rx = R(30, 70); hb.puddles.push({ x, y: R(398, 502), rx, ry: rx * R(0.14, 0.2), ph: R(0, 6.28), lamp: rnd() < 0.4 }); }
+  for (let x = 260; x < len - 100; x += R(300, 520)) { const rx = R(30, 70); hb.puddles.push({ x, y: R(398, 502), rx, ry: rx * R(0.14, 0.2), ph: R(0, 6.28), lamp: rnd() < 0.4 }); }
 }
 
 function a_genBeach(w, bg, tod, rnd) {
@@ -3218,7 +3247,7 @@ function a_hFisher(c, fb, fs, sx, sy, tod, T) {
   }
   const L = 54, bx = sx + f * 8, by = sy + shY + 12, tx = bx + f * L * Math.cos(ang), ty = by - L * Math.sin(ang);
   a_stick(c, sx, sy, 1, {
-    f, pose: sit ? 'sit' : 'stand', skin: fb.skin, shirt: fb.shirt, pants: fb.pants, hair: fb.hair, hat: fb.hat, hatCol: fb.hatCol,
+    f, pose: sit ? 'sit' : 'stand', logo: true, skin: fb.skin, shirt: fb.shirt, pants: fb.pants, hair: fb.hair, hat: fb.hat, hatCol: fb.hatCol,
     h1: [10, shY + 10], h2: [6, shY + 14],
     after: (cc) => { cc.strokeStyle = '#2a1c10'; cc.lineWidth = 1.7; cc.lineCap = 'round'; cc.beginPath(); cc.moveTo(5, shY + 14); cc.lineTo(8 + L * Math.cos(ang), shY + 12 - L * Math.sin(ang)); cc.stroke(); }
   });
@@ -3297,8 +3326,9 @@ function a_harborWet(c, bg, tod, camX, T) {
   for (let i = 0; i < 12; i++) { const x = ((i * 173 - camX) % (W + 200) + W + 200) % (W + 200) - 100; c.fillRect(x, 392 + (i * 37) % 120, 60 + (i % 3) * 30, 1.6); }
   for (const p of bg.hb.puddles) {
     const sx = p.x - camX; if (sx < -p.rx - 10 || sx > W + p.rx + 10) continue;
-    c.fillStyle = 'rgba(52,66,88,0.55)'; ellipse(c, sx, p.y, p.rx, p.ry); c.fill();
-    c.fillStyle = 'rgba(190,205,225,0.2)'; ellipse(c, sx - p.rx * 0.1, p.y - p.ry * 0.25, p.rx * 0.78, p.ry * 0.5); c.fill();
+    c.fillStyle = 'rgba(40,54,78,0.78)'; ellipse(c, sx, p.y, p.rx, p.ry); c.fill();
+    c.strokeStyle = 'rgba(200,220,240,0.45)'; c.lineWidth = 1.3; c.stroke();
+    c.fillStyle = 'rgba(190,205,225,0.28)'; ellipse(c, sx - p.rx * 0.1, p.y - p.ry * 0.25, p.rx * 0.78, p.ry * 0.5); c.fill();
     if (p.lamp) { c.fillStyle = 'rgba(255,225,160,' + (0.2 + 0.06 * Math.sin(T * 0.1 + p.ph)) + ')'; c.fillRect(sx - 1.5, p.y - p.ry * 0.8, 3, p.ry * 1.6); }
     const r = ((T * 0.25 + p.ph * 3) % 16); c.strokeStyle = 'rgba(210,225,240,' + (0.32 * (1 - r / 16)) + ')'; c.lineWidth = 1; ellipse(c, sx + Math.sin(p.ph * 9) * p.rx * 0.4, p.y, 1 + r * p.rx / 40, 0.3 + r * p.ry / 40); c.stroke();
   }
@@ -3446,7 +3476,13 @@ function a_beachScene(c, w, bg, amb, tod, camX, T) {
   c.closePath(); c.fill();
   const hz = c.createLinearGradient(0, hor - 4, 0, hor + 14); hz.addColorStop(0, 'rgba(235,245,255,0.55)'); hz.addColorStop(1, 'rgba(235,245,255,0)');
   c.fillStyle = hz; c.fillRect(-A_M, hor - 4, W + 2 * A_M, 18);
-  for (const b of bm.sails) { const sx = b.x - camX * 0.3; if (sx > -90 && sx < W + 90) a_boat(c, b, sx, b.y, 0.4, tod, T); }
+  for (const b of bm.sails) {
+    const sx = b.x - camX * 0.3; if (sx < -90 || sx > W + 90) continue;
+    const sc = 0.62; a_boat(c, b, sx, b.y, sc, tod, T);
+    // iute mark on the mainsail (drawn un-mirrored)
+    const bob = Math.sin(T * 0.04 + b.ph) * 1.6;
+    a_iuteMark(c, sx + b.dir * 13 * sc, b.y + bob - 25 * sc, 6.2 * sc);
+  }
   // sun glitter
   const gx = tod.sun.x - camX * 0.02; c.fillStyle = 'rgba(255,255,235,0.8)';
   for (let i = 0; i < 16; i++) if (Math.sin(T * 0.08 + i * 2.7) > -0.1) c.fillRect(gx - (3 + i * 1.4) + Math.sin(T * 0.05 + i) * 4, hor + 4 + i * 4.6, (3 + i * 1.4) * 2 * (0.4 + 0.6 * Math.abs(Math.sin(T * 0.03 + i * 1.3))), 1.4);
