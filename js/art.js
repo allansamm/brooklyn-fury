@@ -162,6 +162,7 @@ function genBackground(w) {
   }
   if (alt) { /* no near building layer */ }
   else if (!docks) {
+    let sinceIute = 1, sinceAtm = 2;
     for (let x = -60; x < nearSpan;) {
       let bw = RI(150, 250);
       if (clubX !== null && x < clubX + 346 && x + bw > clubX - 6) {
@@ -180,6 +181,12 @@ function genBackground(w) {
         wt: rnd() < 0.15 ? { x: R(20, bw - 30), s: R(0.7, 0.95) } : null,
         ac: [RI(0, Math.max(0, cols - 1)), RI(0, Math.max(0, cols - 1))], graf: [], seed: rnd() * 100
       };
+      // iute brand: big wall billboard (~1/4 of the facade) and street ATMs
+      o.iute = rows >= 2 && bw >= 150 && (rnd() < 0.3 || sinceIute >= 3);
+      sinceIute = o.iute ? 0 : sinceIute + 1;
+      if (o.iute) o.fe = null; // keep the billboard clear
+      o.atm = !o.shut && bw >= 160 && (rnd() < 0.3 || sinceAtm >= 4);
+      sinceAtm = o.atm ? 0 : sinceAtm + 1;
       if (st.graffiti) {
         const n = RI(1, 3);
         for (let i = 0; i < n; i++) o.graf.push({ t: P(A_TAGS), x: R(0.2, 0.8) * bw, y: o.shut ? 250 + R(0, 25) : R(0.15, 0.55) * h, col: P(['#ff3a5a', '#3affc0', '#ffe03a', '#a85aff', '#ffffff', '#3ab0ff']), rot: R(-0.25, 0.1), size: RI(15, 24), shut: o.shut });
@@ -455,6 +462,7 @@ function renderWorld(c, w) {
   } else {
     a_near(c, bg, tod, camX, T);
     a_backWalk(c, bg, tod, camX, T);
+    a_atmUsers(c, bg, tod, camX, T);
     for (const p of amb.peds) {
       const sx = p.x - camX * 0.86; if (sx < -50 || sx > W + 50) continue;
       c.fillStyle = 'rgba(0,0,0,0.25)'; ellipse(c, sx, p.y + 1, 11, 3); c.fill();
@@ -826,6 +834,7 @@ function a_near(c, bg, tod, camX, T) {
       c.fillStyle = '#7d848c';
       for (const k of b.ac) if (k < b.cols) c.fillRect(sx + b.wx + k * b.gx + 1, top + 14 + (b.rows - 1) * 33 + 22, 13, 6);
     }
+    if (b.iute) a_iuteBoard(c, sx, top, b, night, T);
     if (b.fe) a_fireEscape(c, sx + b.fe.x, top + 28, 44, b.fe.floors, 33, bg.c.iron);
     for (const g of b.graf) if (!g.shut) a_tag(c, sx + g.x, top + g.y, g);
     // shop level
@@ -860,6 +869,7 @@ function a_near(c, bg, tod, camX, T) {
       c.strokeStyle = '#1a1a1a'; c.lineWidth = 2; c.strokeRect(dx, dy, 32, base - dy);
       if (b.awn && b.shop.awn) a_awning(c, sx + 4, sy0 + 22, b.w - 8, 14, b.shop.awn, T);
       if (b.shop.name === 'BARBER') a_barberPole(c, sx + b.w - 56, base - 40, T);
+      if (b.atm) a_atm(c, sx + 18, base, b, night, T);
     }
     // unlit signs go dark at night
     if (night && !b.glowSign) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(sx + 9, sy0 + 2, b.w - 18, 19); }
@@ -872,6 +882,89 @@ function a_near(c, bg, tod, camX, T) {
     }
   }
   if (bg.club) a_club(c, bg, bg.club, tod, camX, T);
+}
+// ---------------- iute brand ----------------
+const A_IUTE_RED = '#e43d3d', A_IUTE_GREY = '#3b3b3b';
+function a_iuteMark(c, cx, cy, r) { // red disc with the white swoosh
+  c.fillStyle = A_IUTE_RED; c.beginPath(); c.arc(cx, cy, r, 0, A_TAU); c.fill();
+  const sw = (dx, dy, col) => {
+    c.fillStyle = col; c.beginPath();
+    c.moveTo(cx + (-0.62 + dx) * r, cy + (0.5 + dy) * r);
+    c.bezierCurveTo(cx + (-0.1 + dx) * r, cy + (0.3 + dy) * r, cx + (0.05 + dx) * r, cy + (-0.3 + dy) * r, cx + (0.3 + dx) * r, cy + (-0.55 + dy) * r);
+    c.bezierCurveTo(cx + (0.45 + dx) * r, cy + (-0.75 + dy) * r, cx + (0.72 + dx) * r, cy + (-0.6 + dy) * r, cx + (0.6 + dx) * r, cy + (-0.3 + dy) * r);
+    c.bezierCurveTo(cx + (0.45 + dx) * r, cy + (0.1 + dy) * r, cx + (0.1 + dx) * r, cy + (0.45 + dy) * r, cx + (-0.62 + dx) * r, cy + (0.5 + dy) * r);
+    c.fill();
+  };
+  sw(0.06, 0.07, 'rgba(120,10,10,0.35)');
+  sw(0, 0, '#ffffff');
+}
+function a_iuteBoard(c, sx, top, b, night, T) {
+  const pw = Math.round(b.w * 0.8), ph = Math.round(Math.min((b.h - 70) * 0.6, b.h * 0.34)), x = sx + Math.round((b.w - 7 - pw) / 2), y = top + 12;
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x + 4, y + 4, pw, ph);
+  c.fillStyle = night ? '#fffdf6' : '#f6f6f4'; c.fillRect(x, y, pw, ph);
+  c.strokeStyle = '#2a2a2a'; c.lineWidth = 3; c.strokeRect(x, y, pw, ph);
+  const s = Math.min(ph * 0.9, pw / 2.55), r = s * 0.42, fs = Math.round(s * 0.78);
+  c.font = 'bold ' + fs + 'px "Trebuchet MS", Arial, sans-serif';
+  const tw = c.measureText('iute').width, gap = s * 0.22, tot = r * 2 + gap + tw, x0 = x + (pw - tot) / 2, cy = y + ph / 2;
+  a_iuteMark(c, x0 + r, cy, r);
+  c.fillStyle = A_IUTE_GREY; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('iute', x0 + r * 2 + gap, cy + fs * 0.04);
+  // lamps on top of the board
+  c.fillStyle = '#2a2a2a';
+  for (let k = 1; k <= 3; k++) { const lx = x + pw * k / 4; c.fillRect(lx - 1, y - 8, 2, 8); c.fillRect(lx - 5, y - 10, 10, 3); }
+  if (night) {
+    c.save(); c.globalCompositeOperation = 'lighter';
+    a_glowAt(c, '#fff0d0', x + pw / 2, y + ph / 2, pw * 0.6, 0.22, ph * 0.9);
+    c.restore();
+  }
+}
+function a_atm(c, ax, base, b, night, T) {
+  const w = 30, h = 50, y = base - h - 2;
+  c.fillStyle = b.wall; c.fillRect(ax - 5, y - 6, w + 10, h + 8);          // wall niche
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(ax - 2, y - 3, w + 4, h + 5);
+  c.fillStyle = '#c4c8ce'; rrect(c, ax, y, w, h, 3); c.fill();             // housing
+  c.fillStyle = '#9aa0a8'; c.fillRect(ax + w - 5, y + 2, 4, h - 4);
+  c.fillStyle = '#ffffff'; c.fillRect(ax + 2, y + 2, w - 4, 12);           // header with the red mark only
+  a_iuteMark(c, ax + w / 2, y + 8, 5);
+  const scr = night ? '#8fd4ff' : '#5aa8d8';
+  c.fillStyle = '#20262e'; c.fillRect(ax + 4, y + 17, w - 8, 13);
+  c.fillStyle = scr; c.fillRect(ax + 6, y + 19, w - 12, 9);
+  c.fillStyle = 'rgba(255,255,255,0.55)'; c.fillRect(ax + 8, y + 21, 8, 1.5); c.fillRect(ax + 8, y + 24, 12, 1.5);
+  c.fillStyle = '#5a6068';                                                  // keypad
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) c.fillRect(ax + 6 + k * 4, y + 33 + r * 3.2, 3, 2.2);
+  c.fillStyle = '#2a2e34'; c.fillRect(ax + 20, y + 33, 5, 2);               // card slot
+  c.fillStyle = '#1a1c20'; c.fillRect(ax + 5, y + 44, w - 10, 2.5);           // cash slot
+  const ph = (T + b.seed * 37) % 600;
+  if (ph > 300 && ph < 390) { const L = Math.min(7, (ph - 300) * 0.25); c.fillStyle = '#6ab04a'; c.fillRect(ax + 8, y + 45, w - 16, L); c.fillStyle = '#4a8a34'; c.fillRect(ax + 8, y + 45 + L - 1.5, w - 16, 1.5); }
+  c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.5; rrect(c, ax, y, w, h, 3); c.stroke();
+  if (night) { c.save(); c.globalCompositeOperation = 'lighter'; a_glowAt(c, '#80c8ff', ax + w / 2, y + 24, 22, 0.35); c.restore(); }
+}
+// people withdrawing cash: one at the machine, sometimes one waiting in line
+function a_atmUsers(c, bg, tod, camX, T) {
+  const px = camX * 0.82;
+  for (const b of bg.near) {
+    if (!b.atm) continue;
+    const sx = b.x - px; if (sx > W + 60 || sx + b.w < -60) continue;
+    const ax = sx + 18 + 15, ph = (T + b.seed * 37) % 600, cyc = Math.floor((T + b.seed * 37) / 600);
+    if (!b.atmU || b.atmCyc !== cyc) {
+      const prev = b.atmU, mk = () => { const p = a_newPed(0); p.state = 'idle'; p.facing = -1; p.y = 304; return p; };
+      b.atmU = [prev && prev[1] ? prev[1] : mk(), Math.random() < 0.55 ? mk() : null];
+      b.atmCyc = cyc;
+    }
+    for (let i = b.atmU.length - 1; i >= 0; i--) {
+      const p = b.atmU[i]; if (!p) continue;
+      const x = ax + 13 + i * 26;
+      p.anim += 0.3;
+      c.fillStyle = 'rgba(0,0,0,0.25)'; ellipse(c, x, p.y + 1, 11, 3); c.fill();
+      drawFighter(c, p, x, p.y);
+      if (i === 0 && ph >= 390 && ph < 590) { // holding the cash
+        const hx = x - 7, hy = p.y - 21;
+        c.save(); c.translate(hx, hy); c.rotate(-0.25 + Math.sin(T * 0.08) * 0.05);
+        c.fillStyle = '#6ab04a'; c.fillRect(-5, -2, 10, 4); c.fillStyle = '#8ccc6a'; c.fillRect(-4, -1.5, 8, 1);
+        c.strokeStyle = '#2f5a20'; c.lineWidth = 0.7; c.strokeRect(-5, -2, 10, 4);
+        c.restore();
+      }
+    }
+  }
 }
 function a_barberPole(c, x, y, T) {
   c.fillStyle = '#e8e8e8'; rrect(c, x, y, 8, 34, 3); c.fill();
