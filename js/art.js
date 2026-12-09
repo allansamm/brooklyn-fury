@@ -272,7 +272,7 @@ function a_newPed(x) {
     bulk: rand(0.88, 1.12), hat, hatCol: pick(['#222222', '#5a3a22', '#203a80']), glasses: Math.random() < 0.12, belly: Math.random() < 0.12, beard: Math.random() < 0.1
   });
   const dir = Math.random() < 0.5 ? 1 : -1, sp = rand(0.45, 1.0);
-  return { x, y: randi(304, 316), vx: dir * sp, sp, look, scale: rand(0.48, 0.54), facing: dir, state: 'walk', anim: rand(0, 100), st: 0, casual: true, pauseT: 0 };
+  return { x, y: randi(304, 316), vx: dir * sp, sp, look, scale: rand(0.48, 0.54), facing: dir, state: 'walk', anim: rand(0, 100), st: 0, casual: true, pauseT: 0, bgPed: true };
 }
 function a_newBoat(x, bg) {
   const type = pick(['tug', 'sail', 'barge', 'ferry']);
@@ -2035,8 +2035,37 @@ function a_target(f, look, o) {
 
 // ---------------- drawFighter ----------------
 function a_isKid(look) { return !!look && (look.kid === true || (typeof LEO_LOOK !== 'undefined' && look === LEO_LOOK)); }
+// ---- sprite cache: a character pose drawn once into a small canvas, then just copied ----
+// Background extras (pedestrians, ATM customers) loop the same walk / idle poses, so each
+// pose is drawn once and reused: the same picture at a fraction of the drawing cost.
+const A_PED_FR = { walk: { P: A_TAU / 0.17, n: 24 }, idle: { P: A_TAU / 0.07, n: 12 } };
+let A_NOBLINK = 0; for (let i = 0; i < 170; i++) if ((37 * i) % 170 === 20) { A_NOBLINK = i; break; } // id whose blink window never falls in a loop
+function a_sprite(c, f, key, sc, render) {
+  const m = c.getTransform(), k = Math.hypot(m.a, m.b) || 1;
+  let st = f._spr; if (!st || st.k !== k) { st = { k, m: new Map() }; try { f._spr = st; } catch (e) { return null; } }
+  let s = st.m.get(key);
+  if (!s) {
+    const bw = 190 * sc, bh = 250 * sc, pw = Math.ceil(bw * k), ph = Math.ceil(bh * k);
+    const cv = a_canvas(pw, ph), x = cv.getContext('2d');
+    x.setTransform(k, 0, 0, k, 0, 0);
+    render(x, bw / 2, bh - 16 * sc);
+    s = { cv, bw, bh, ax: bw / 2, ay: bh - 16 * sc }; st.m.set(key, s);
+  }
+  return s;
+}
+function a_drawPed(c, f, sx, sy) {
+  const state = f.state === 'walk' ? 'walk' : 'idle', Q = A_PED_FR[state], sc = f.scale || 1, face = f.facing || 1;
+  const an = ((f.anim || 0) % Q.P + Q.P) % Q.P, i = Math.floor(an / Q.P * Q.n) % Q.n;
+  const s = a_sprite(c, f, state + face + '|' + i, sc, (x, ax, ay) => {
+    drawFighter(x, { look: f.look, scale: sc, facing: face, state, anim: (i + 0.5) / Q.n * Q.P, st: 0, casual: true, id: A_NOBLINK, vx: state === 'walk' ? face * 0.6 : 0 }, ax, ay);
+  });
+  if (!s) return false;
+  c.drawImage(s.cv, sx - s.ax, sy - s.ay, s.bw, s.bh);
+  return true;
+}
 function drawFighter(c, f, sx, sy) {
   if (!f || f.state === 'out') return;
+  if (f.bgPed && (f.state === 'walk' || f.state === 'idle') && !(f.flash > 0) && a_drawPed(c, f, sx, sy)) return;
   const look = f.look || a_defLook(), sc = f.scale || 1, face = f.facing || 1, an = f.anim || 0, state = f.state || 'idle';
   const hostile = f.team === 'enemy' && !f.casual;
   const vx = +f.vx || 0;
@@ -2063,19 +2092,54 @@ function drawFighter(c, f, sx, sy) {
     if (f._lt > 0) { sq = f._lt / 9; f._lt--; }
   } catch (e) { /* frozen object */ }
   o.dl = sq * 0.16;
-  c.save();
+  // hit flash: draw the fighter into a buffer and wash it toward white there. (A canvas 'filter'
+  // did the same but cost ~50x a normal draw, which made busy fights stutter.)
+  const flash = f.flash > 0 && !a_fl.busy;
+  const C = flash ? a_flashBegin(c, sc) : c, sx0 = sx, sy0 = sy;
+  if (flash) { sx = a_fl.ax; sy = a_fl.ay; }
+  C.save();
   const superMove = state === 'attack' && f.atk && (f.atk.name === 'flame' || f.atk.name === 'bsuper'); // stays solid during the flame leap
-  if (f.inv > 0 && f.team === 'hero' && !superMove && (((an / 3) | 0) & 1)) c.globalAlpha = 0.3;
-  const flash = f.flash > 0 && 'filter' in c;
-  if (flash) c.filter = 'brightness(2.4) saturate(0.4)';
-  c.translate(sx, sy); c.scale(face * sc * (1 + 0.11 * sq), sc * (1 - 0.1 * sq));
+  if (f.inv > 0 && f.team === 'hero' && !superMove && (((an / 3) | 0) & 1)) C.globalAlpha = 0.3;
+  C.translate(sx, sy); C.scale(face * sc * (1 + 0.11 * sq), sc * (1 - 0.1 * sq));
   if (o.ang > 0.001) {
     const k2 = Math.min(1, o.ang / (A_PI / 2)), py = -48 * Math.max(0, 1 - o.ang / 1.5);
-    c.translate(0, -11 * k2); c.translate(0, py); c.rotate(-o.ang); c.translate(0, -py);
+    C.translate(0, -11 * k2); C.translate(0, py); C.rotate(-o.ang); C.translate(0, -py);
   }
-  a_body(c, look, cur, o);
-  c.restore();
-  if (flash) c.filter = 'none';
+  a_body(C, look, cur, o);
+  C.restore();
+  if (flash) a_flashEnd(c, sx0, sy0);
+}
+// ---- hit-flash buffer (shared) ----
+// a small pool, used round-robin, so a buffer is never redrawn while the frame still uses it
+const a_fl = { pool: [], i: 0, cv: null, x: null, busy: false, k: 1, ax: 0, ay: 0, bw: 0, bh: 0 };
+function a_flashBegin(c, sc) {
+  const m = c.getTransform(), k = Math.hypot(m.a, m.b) || 1;
+  const bw = 380 * sc, bh = 340 * sc, pw = Math.ceil(bw * k), ph = Math.ceil(bh * k);
+  const W2 = Math.max(pw, Math.ceil(380 * 1.5 * k)), H2 = Math.max(ph, Math.ceil(340 * 1.5 * k)); // room for the biggest boss
+  a_fl.i = (a_fl.i + 1) % 8;
+  let b = a_fl.pool[a_fl.i];
+  if (!b || b.cv.width < pw || b.cv.height < ph) { const cv = a_canvas(W2, H2); b = a_fl.pool[a_fl.i] = { cv, x: cv.getContext('2d') }; }
+  a_fl.cv = b.cv; a_fl.x = b.x;
+  const x = a_fl.x;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+  x.clearRect(0, 0, pw, ph);
+  x.setTransform(k, 0, 0, k, 0, 0);
+  a_fl.k = k; a_fl.bw = bw; a_fl.bh = bh; a_fl.ax = bw / 2; a_fl.ay = bh * 0.8; a_fl.busy = true;
+  return x;
+}
+function a_flashEnd(c, sx, sy) {
+  const x = a_fl.x, k = a_fl.k, pw = Math.ceil(a_fl.bw * k), ph = Math.ceil(a_fl.bh * k);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.globalCompositeOperation = 'source-atop'; // brighten + desaturate only where the fighter is
+  x.fillStyle = 'rgba(255,248,230,0.38)'; x.fillRect(0, 0, pw, ph);
+  x.globalCompositeOperation = 'source-over';
+  a_fl.busy = false;
+  // drawn once normally and once added on top: ~2.4x brightness, like the old filter
+  const dx = sx - a_fl.ax, dy = sy - a_fl.ay, op = c.globalCompositeOperation;
+  c.drawImage(a_fl.cv, 0, 0, pw, ph, dx, dy, pw / k, ph / k);
+  c.globalCompositeOperation = 'lighter';
+  c.drawImage(a_fl.cv, 0, 0, pw, ph, dx, dy, pw / k, ph / k);
+  c.globalCompositeOperation = op;
 }
 
 // ---- limbs: tapered, filled, cel-shaded tubes ----
