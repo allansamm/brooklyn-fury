@@ -182,14 +182,15 @@ function genBackground(w) {
         ac: [RI(0, Math.max(0, cols - 1)), RI(0, Math.max(0, cols - 1))], graf: [], seed: rnd() * 100
       };
       // iute brand: big wall billboard (~1/4 of the facade) and street ATMs
-      o.iute = rows >= 2 && bw >= 150 && (rnd() < 0.3 || sinceIute >= 3);
+      o.iute = (rows >= 2 || h - 70 >= 40) && bw >= 150 && (rnd() < 0.3 || sinceIute >= 3); // short Bronx buildings too
       sinceIute = o.iute ? 0 : sinceIute + 1;
       if (o.iute) o.fe = null; // keep the billboard clear
       o.atm = !o.shut && bw >= 160 && (rnd() < 0.3 || sinceAtm >= 4);
       sinceAtm = o.atm ? 0 : sinceAtm + 1;
       if (st.graffiti) {
         const n = RI(1, 3);
-        for (let i = 0; i < n; i++) o.graf.push({ t: P(A_TAGS), x: R(0.2, 0.8) * bw, y: o.shut ? 250 + R(0, 25) : R(0.15, 0.55) * h, col: P(['#ff3a5a', '#3affc0', '#ffe03a', '#a85aff', '#ffffff', '#3ab0ff']), rot: R(-0.25, 0.1), size: RI(15, 24), shut: o.shut });
+        // keep tags off the iute billboard walls (shutter tags are fine)
+        for (let i = 0; i < n; i++) if (!o.iute || o.shut) o.graf.push({ t: P(A_TAGS), x: R(0.2, 0.8) * bw, y: o.shut ? 250 + R(0, 25) : R(0.15, 0.55) * h, col: P(['#ff3a5a', '#3affc0', '#ffe03a', '#a85aff', '#ffffff', '#3ab0ff']), rot: R(-0.25, 0.1), size: RI(15, 24), shut: o.shut });
       }
       bg.near.push(o); x += bw + (rnd() < 0.12 ? RI(18, 60) : 0);
     }

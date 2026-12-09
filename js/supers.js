@@ -237,7 +237,7 @@ function sp_update(w) {
       if (f && f.sp && !f.dead) for (const h of w.fighters) {
         if (h.team !== 'hero' || !hittable(h)) continue;
         let hit;
-        if (z.k === 'quake') { const d = Math.hypot(h.x - z.x, (h.y - z.y) * 2.4); hit = d < z.rad + 24 && h.z < 8; }
+        if (z.k === 'quake') { const d = Math.hypot(h.x - z.x, (h.y - z.y) * 2.4); hit = d < z.rad + 24 && d > z.rad - 40 && h.z < 8; } // only the passing ring front: jump it
         else if (z.air) hit = Math.abs(h.x - z.x) < z.r && Math.abs(h.y - z.y) < z.ry && z.z >= h.z - 5 && z.z <= h.z + 95 * h.scale;
         else hit = Math.abs(h.x - z.x) < z.r && Math.abs(h.y - z.y) < z.ry && h.z < z.zt;
         if (hit && sp_hit(w, f, h, z.dir || sign(h.x - z.x) || 1) && (z.k === 'knife' || z.k === 'gbullet')) { gone = true; break; }
