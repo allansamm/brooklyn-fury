@@ -4,8 +4,8 @@
 // move that matches the way he looks. Telegraphed by a wind-up (glowing
 // aura + the move's name over his head); he can be interrupted during
 // the wind-up, but is untouchable while the move itself plays.
-// Damage: any mini-boss hit = 5% of max health, final boss hit = 7%
-// (see l_dmgHero / sp_hit).
+// Damage: normal mini-boss hit = 5% of max health, final boss hit = 7% (l_dmgHero);
+// a super hit is 5 points more: 10% and 12% (sp_hit).
 // Private helpers are prefixed sp_.
 // =====================================================================
 
@@ -18,7 +18,8 @@ const SP = {
   boss: { name: 'CIGAR INFERNO', col: '#ff7a20', wind: 45, range: 620 },
   bull: { name: 'STAMPEDE QUAKE', col: '#ff3020', wind: 40, range: 360 }
 };
-function sp_pct(f) { return f && f.boss ? 0.07 : 0.05; }
+// super hits are 5 points stronger than normal boss hits: mini-boss 10%, final boss 12%
+function sp_pct(f) { return f && f.boss ? 0.12 : 0.10; }
 
 // called from l_brain for idle/walking bosses; returns true when a super started
 function sp_try(w, f) {

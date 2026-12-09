@@ -12,8 +12,12 @@ const L_ATK = {
   // slide kick (block + kick): low slide along the ground that sweeps enemies off their feet
   slide: { wind: 3, act: 16, rec: 12, dmg: 22, r0: -10, r1: 72, kd: true, push: 3, pose: 'slide', snd: 'kick' },
   // weapon throw (block + punch while armed): the weapon flies forward as a projectile
-  wthrow: { wind: 6, act: 1, rec: 12, pose: 'cross', snd: 'swing', noHit: true }
+  wthrow: { wind: 6, act: 1, rec: 12, pose: 'cross', snd: 'swing', noHit: true },
+  bsuper: { wind: 16, act: 1, rec: 24, pose: 'jkick', noHit: true } // Alex's AZURE CYCLONE
 };
+// Alex's super is half the hero's flame punch: half the reach (100 x 40 instead of 200 x 80)
+// and half the damage (grunts lose half their health instead of a KO, minis 1/6, bosses 1/12)
+const BOT_SUPER = { rx: 100, ry: 40, cd: 600 };
 const L_THROW_DMG = { bat: 40, knife: 32, sword: 50 };
 // solid props: [half width, half depth]
 const L_SOLID = { table: [46, 16], can: [14, 10], box: [16, 10], booth: [18, 12], hydrant: [11, 8], crate: [22, 12], barrel: [16, 10] };
@@ -459,6 +463,7 @@ function l_atkAct(w, f, a, A) {
   if (A.lunge) f.vx = f.facing * A.lunge * 2;
   if (A.weapon && f.weapon !== 'gun') Sound.play('swing');
   if (a.name === 'flame') l_flameBlast(w, f);
+  if (a.name === 'bsuper') l_botBlast(w, f);
   if (a.name === 'wthrow') l_throwWeapon(w, f);
   if (A.shoot) l_fireBullet(w, f, A.shoot);
 }
@@ -538,6 +543,65 @@ function l_flameBlast(w, f) {
   }
 }
 
+// ---- Alex's super: AZURE CYCLONE, a spinning leap kick wrapped in blue storm energy
+function l_botCanSuper(w, f, enemies) {
+  if ((f.botSuperCd || 0) > 0 || f.z >= 1 || f.weapon) return false;
+  let n = 0, big = false;
+  for (const e of enemies) {
+    if (!hittable(e) || Math.abs(e.x - f.x) > BOT_SUPER.rx - 10 || Math.abs(e.y - f.y) > BOT_SUPER.ry - 6) continue;
+    n++; if (e.mini || e.boss) big = true;
+  }
+  return n >= 2 || big;
+}
+function l_botSuper(w, f) {
+  f.botSuperCd = BOT_SUPER.cd; f.chainN = 0; f.chainT = 0; f.botLeft = 0;
+  l_startAtk(f, 'bsuper');
+  f.inv = Math.max(f.inv, 40);
+  f.vz = 9; f.z = Math.max(f.z, 0.5); f.vx = 0; f.vy = 0;
+  Sound.play('charge');
+  floatText(w, f.x, f.y, 150, 'AZURE CYCLONE!', '#7fe0ff', 20);
+}
+function l_botBlast(w, f) {
+  Sound.play('thunder'); Sound.play('swing');
+  Sound.nz(0.1, 0.7, 'highpass', 3000, 1200);
+  w.flash = 0.45; w.flashCol = 'rgba(140,220,255,';
+  w.shake = Math.max(w.shake, 9); w.freeze = Math.max(w.freeze, 3);
+  l_botSuperFx(w, f);
+  for (const e of w.fighters.slice()) {
+    if (e.team === f.team || e.dead || e.out) continue;
+    if (Math.abs(e.x - f.x) > BOT_SUPER.rx || Math.abs(e.y - f.y) > BOT_SUPER.ry) continue;
+    if (e.boss && e.inv > 0) continue;
+    const dir = sign(e.x - f.x) || f.facing;
+    e.flash = 10; Sound.hit('kick');
+    l_registerHit(w, f, e);
+    addPart(w, { type: 'bolt', x: f.x, y: f.y, z: f.z + 70, tx: e.x, ty: e.y, tz: 60 * e.scale, life: 12, size: 2 }); // arc from Alex to the enemy
+    for (let k = 0; k < 10; k++) addPart(w, { type: 'spark', x: e.x, y: e.y, z: 60 * e.scale, vx: rand(-5, 5), vy: rand(-1, 1), vz: rand(-2, 5), g: 0.2, life: randi(12, 20), size: rand(2, 4), color: pick(['#7fe0ff', '#ffffff', '#3a9aff']) });
+    addPart(w, { type: 'star', x: e.x, y: e.y + 1, z: 60 * e.scale, life: 10, size: 26, rot: rand(0, 6) });
+    e.hp -= e.boss ? e.maxHp / 12 : e.mini ? e.maxHp / 6 : e.maxHp / 2;
+    if (e.hp <= 0) l_koEnemy(w, e, f, { dir, big: true });
+    else if (e.state !== 'fall' && e.state !== 'down') l_knock(w, e, dir, e.boss ? 3 : 4, 6.5);
+  }
+}
+function l_botSuperFx(w, f) {
+  const cx = f.x, cy = f.y, cz = (f.z || 0) + 60;
+  // spiral of blue energy spinning out from the kick
+  for (let i = 0; i < 40; i++) {
+    const a = i / 40 * Math.PI * 6, r = 6 + i * 2.4, s = 2 + i * 0.12;
+    addPart(w, { type: 'flame', x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r * 0.25, z: cz + Math.sin(a * 0.5) * 20, vx: Math.cos(a + 1.4) * s, vy: Math.sin(a + 1.4) * s * 0.25, vz: rand(-0.4, 1.2), g: -0.02, life: randi(24, 40), size: rand(12, 22), grow: -0.45, color: '#5ac8ff', blue: true });
+  }
+  // shockwave rings: white core, cyan and deep-blue outer waves (half the size of Axel's)
+  addPart(w, { type: 'ring', x: cx, y: cy, z: 2, life: 22, size: 12, grow: 4.6, color: '#bff0ff' });
+  addPart(w, { type: 'ring', x: cx, y: cy, z: 40, life: 18, size: 16, grow: 5.5, color: '#5ad0ff' });
+  addPart(w, { type: 'ring', x: cx, y: cy, z: 40, life: 30, size: 8, grow: 3, color: '#2a6aff' });
+  // pillar of light and a sky bolt into Alex
+  for (let i = 0; i < 14; i++) addPart(w, { type: 'flame', x: cx + rand(-8, 8), y: cy + rand(-3, 3), z: rand(0, 40), vx: rand(-0.4, 0.4), vz: rand(4, 8), g: -0.03, life: randi(22, 36), size: rand(10, 18), grow: -0.4, color: '#9fe6ff', blue: true });
+  addPart(w, { type: 'bolt', x: cx + rand(-20, 20), y: cy, z: 340, tx: cx, ty: cy, tz: cz + 20, life: 14, size: 2.5 });
+  for (let i = 0; i < 3; i++) { const tx = cx + rand(-90, 90), ty = clamp(cy + rand(-20, 20), YMIN, YMAX); addPart(w, { type: 'bolt', x: tx + rand(-30, 30), y: ty, z: 280, tx, ty, tz: rand(0, 20), life: randi(8, 12), size: 1.6 }); }
+  // ice-blue sparkle burst
+  for (let i = 0; i < 16; i++) addPart(w, { type: 'star', x: cx + rand(-70, 70), y: cy + rand(-14, 14), z: rand(20, 110), vz: rand(0.2, 1), life: randi(14, 24), size: rand(0.8, 1.6), rot: rand(0, 6) });
+  l_sparks(w, cx, cy, cz, 14, '#9fe6ff', 8);
+}
+
 function l_endAttack(w, f) {
   const a = f.atk, name = a ? a.name : '';
   if (name === 'jkick' || name === 'e_jkick') {
@@ -580,6 +644,13 @@ function l_attackTick(w, f) {
     const fx = f.x + f.facing * 24 * f.scale, fz = f.z + 78 * f.scale;
     addPart(w, { type: 'flame', x: fx + rand(-6, 6), y: f.y, z: fz + rand(-6, 6), vx: -f.facing * rand(0.5, 2), vz: rand(-1, 1), g: -0.02, life: randi(12, 20), size: rand(10, 18), grow: -0.5, color: '#ffb030' });
     if (a.t % 3 === 0) addPart(w, { type: 'bolt', x: fx, y: f.y, z: fz, tx: fx + rand(-46, 46), ty: f.y, tz: fz + rand(-40, 40), life: 5, size: 1 });
+  }
+  if (a.name === 'bsuper' && a.t < a.wind) { // rising spin: blue storm energy swirls around Alex
+    if (a.t % 3 === 0) f.facing = -f.facing;
+    const ang = a.t * 0.9, r = 34, fz = f.z + 50;
+    for (const k of [0, Math.PI]) addPart(w, { type: 'flame', x: f.x + Math.cos(ang + k) * r, y: f.y + Math.sin(ang + k) * 6, z: fz + Math.sin(ang + k) * 22, vx: -Math.sin(ang + k) * 1.5, vz: 0.6, g: -0.02, life: randi(10, 16), size: rand(9, 15), grow: -0.6, color: '#6ad4ff', blue: true });
+    if (a.t % 4 === 0) addPart(w, { type: 'bolt', x: f.x, y: f.y, z: fz, tx: f.x + rand(-40, 40), ty: f.y, tz: fz + rand(-35, 35), life: 5, size: 1 });
+    if (a.t === a.wind - 1) { const t = l_nearest(l_liveEnemies(w), f); if (t) f.facing = sign(t.x - f.x) || f.facing; }
   }
   if (a.t === a.wind) l_atkAct(w, f, a, A);
   if (a.t >= a.wind && a.t < a.wind + a.act) l_atkHits(w, f, a, A);
@@ -865,6 +936,8 @@ function l_botAI(w, f) {
     return;
   }
   if (tgt && best < 560) {
+    if (f.botSuperCd == null) f.botSuperCd = 300;
+    if (l_botCanSuper(w, f, enemies)) { l_botSuper(w, f); return; }
     let side = sign(tgt.x - f.x) || f.facing;
     // the fighting spot must be on screen: if the edge cuts it off, fight from the other side
     if (tgt.x - side * 48 < loX || tgt.x - side * 48 > hiX) side = -side;
@@ -1221,6 +1294,7 @@ function l_tick(w, f) {
   if (f.inv > 0) f.inv--;
   if (f.imm > 0) f.imm--;
   if (f.flameCd > 0) f.flameCd--;
+  if (f.botSuperCd > 0) f.botSuperCd--;
   if (f.kneeT > 0) f.kneeT--;
   if (f.cd > 0) f.cd--;
   if (f.blockCd > 0) f.blockCd--;
