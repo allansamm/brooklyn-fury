@@ -442,14 +442,28 @@ const SKINS = ['#f1c9a5', '#e0a878', '#c68642', '#8d5524', '#5c3a21'];
 const HAIRC = ['#1a1410', '#3b2314', '#6b4423', '#111111', '#8a5a2b', '#2b2b2b'];
 const NAMES = ['VINNIE', 'SAL', 'JOEY', 'RICO', 'BENNY', 'FRANKIE', 'NICKY', 'LOU', 'TOMMY', 'PAULIE', 'GINO', 'MICKEY', 'RAY', 'DEZ', 'KNOX'];
 const CAR_COLORS = ['#b22222', '#1e3f8a', '#2f6b3a', '#d9d9d9', '#222222', '#7a2e8a', '#c0a060', '#5a7a9a'];
-// hairStyle: short | bald | mohawk | flat | slick | pony | long. hat: null | 'fedora' | 'cap'. sleeves: none | short | long.
+// hairStyle: short | bald | mohawk | flat | slick | pony | long | spiky. hat: null | 'fedora' | 'cap'. sleeves: none | short | long.
+// bare: no shirt (bare chest, or bare under an open vest/jacket). baggy: wide street trousers with folds.
+// gloves: colour of fingerless gloves (or null). wraps: white boxing hand wraps.
 function lookOf(base) {
-  return Object.assign({ skin: '#e0a878', hair: '#1a1410', hairStyle: 'short', shirt: '#ffffff', sleeves: 'short', jacket: null, coat: false, pants: '#2d4f8a', shoes: '#222222', bulk: 1, belly: false, hat: null, hatCol: '#222222', band: null, bandana: false, glasses: false, cigar: false, stripes: false, tie: null, mustache: false, beard: false, chain: false, suspenders: null }, base);
+  return Object.assign({ skin: '#e0a878', hair: '#1a1410', hairStyle: 'short', shirt: '#ffffff', sleeves: 'short', jacket: null, coat: false, pants: '#2d4f8a', shoes: '#222222', bulk: 1, belly: false, hat: null, hatCol: '#222222', band: null, bandana: false, glasses: false, cigar: false, stripes: false, tie: null, mustache: false, beard: false, chain: false, suspenders: null, bare: false, baggy: false, gloves: null, wraps: false }, base);
+}
+// a random street thug: tank top, bare chest under an open vest, or bare-chested
+function thugLook() {
+  const kind = pick(['tank', 'vest', 'bare', 'tank', 'vest']);
+  return lookOf({
+    skin: pick(SKINS), hair: pick(HAIRC), hairStyle: pick(['bald', 'mohawk', 'short', 'slick', 'spiky', 'spiky']),
+    shirt: pick(['#d83a3a', '#f0f0f0', '#4a4a4a', '#3a66c4', '#e0a020']), sleeves: 'none',
+    jacket: kind === 'vest' ? pick(['#3a5a8a', '#2a2a2a', '#6a4a2a', '#7a1c1c']) : null, bare: kind !== 'tank',
+    pants: pick(['#3a3a5a', '#2d4f8a', '#4a3a2a', '#3d5a3a', '#556070']), baggy: Math.random() < 0.6,
+    shoes: pick(['#1a1a1a', '#f0f0f0', '#c8a040', '#a02020']), beard: Math.random() < 0.3,
+    gloves: Math.random() < 0.45 ? pick(['#1a1a1a', '#5a2a1a', '#8a1a1a']) : null, wraps: false, bulk: pick([1, 1.05, 1.1])
+  });
 }
 const HEROES = {
-  danny: { name: 'AXEL', desc: 'Ex-boxer. Balanced speed and power.', speed: 3.0, dmg: 1.0, look: lookOf({ skin: '#e0a878', hair: '#1a1410', hairStyle: 'short', shirt: '#f2f2f2', jacket: '#5a3a22', sleeves: 'long', pants: '#2d4f8a', shoes: '#1e1e1e', band: '#d42a2a' }) },
-  marcus: { name: 'ALEX', desc: "Axel's old sparring partner. Slower, hits harder.", speed: 2.7, dmg: 1.2, look: lookOf({ skin: '#7a4a2a', hair: '#111111', hairStyle: 'flat', shirt: '#e8b923', jacket: '#2f5d3a', sleeves: 'long', pants: '#2b2b3a', shoes: '#eeeeee', bulk: 1.12, chain: true }) },
-  kat: { name: 'KAT', desc: 'Kickboxer. Fast, lighter hits.', speed: 3.4, dmg: 0.85, look: lookOf({ skin: '#f1c9a5', hair: '#8a2b12', hairStyle: 'pony', shirt: '#ff3e8a', sleeves: 'none', pants: '#1c1c2a', shoes: '#ffffff', bulk: 0.88 }) }
+  danny: { name: 'AXEL', desc: 'Ex-boxer. Balanced speed and power.', speed: 3.0, dmg: 1.0, look: lookOf({ skin: '#e0a878', hair: '#1a1410', hairStyle: 'short', shirt: '#f2f2f2', jacket: '#5a3a22', sleeves: 'long', pants: '#2d4f8a', shoes: '#1e1e1e', band: '#d42a2a', wraps: true }) },
+  marcus: { name: 'ALEX', desc: "Axel's old sparring partner. Slower, hits harder.", speed: 2.7, dmg: 1.2, look: lookOf({ skin: '#7a4a2a', hair: '#111111', hairStyle: 'flat', shirt: '#e8b923', jacket: '#2f5d3a', sleeves: 'long', pants: '#2b2b3a', shoes: '#eeeeee', bulk: 1.12, chain: true, gloves: '#1a1a1a', baggy: true }) },
+  kat: { name: 'KAT', desc: 'Kickboxer. Fast, lighter hits.', speed: 3.4, dmg: 0.85, look: lookOf({ skin: '#f1c9a5', hair: '#8a2b12', hairStyle: 'pony', shirt: '#ff3e8a', sleeves: 'none', pants: '#1c1c2a', shoes: '#ffffff', bulk: 0.88, wraps: true }) }
 };
 const LEO_LOOK = lookOf({ skin: '#e0a878', hair: '#4a2a14', hairStyle: 'short', shirt: '#3a7bd5', stripes: true, sleeves: 'short', pants: '#556677', shoes: '#cc3333' });
 function BOSS_LOOK(v, p2) {
@@ -458,14 +472,14 @@ function BOSS_LOOK(v, p2) {
 }
 // Enemy types. hp for regular enemies is NOT scaled by difficulty (they always need 5-6 punches).
 const ENEMIES = {
-  thug: { label: 'THUG', hp: 100, speed: 1.7, look: () => lookOf({ skin: pick(SKINS), hair: pick(HAIRC), hairStyle: pick(['bald', 'mohawk', 'short', 'slick']), shirt: pick(['#d83a3a', '#f0f0f0', '#4a4a4a', '#3a66c4', '#e0a020']), sleeves: 'none', pants: pick(['#3a3a5a', '#2d4f8a', '#4a3a2a']), shoes: '#1a1a1a', beard: Math.random() < 0.3 }) },
-  knife: { label: 'KNIFE', hp: 85, speed: 2.5, weapon: 'knife', look: () => lookOf({ skin: pick(SKINS), hair: pick(HAIRC), hairStyle: 'short', bandana: true, band: pick(['#c02020', '#2040c0', '#202020']), shirt: '#7a3fbf', jacket: '#202020', sleeves: 'none', pants: '#4a4a4a' }) },
-  bat: { label: 'BRUISER', hp: 130, speed: 1.35, weapon: 'bat', scale: 1.1, look: () => lookOf({ skin: pick(SKINS), hair: pick(HAIRC), hat: 'cap', hatCol: pick(['#c02020', '#203a80', '#1a1a1a']), shirt: '#eeeeee', jacket: pick(['#7a1c1c', '#1c3a7a', '#2a5a2a']), sleeves: 'long', pants: '#2a2a3a', bulk: 1.2 }) },
+  thug: { label: 'THUG', hp: 100, speed: 1.7, look: () => thugLook() },
+  knife: { label: 'KNIFE', hp: 85, speed: 2.5, weapon: 'knife', look: () => lookOf({ skin: pick(SKINS), hair: pick(HAIRC), hairStyle: pick(['short', 'spiky']), bandana: true, band: pick(['#c02020', '#2040c0', '#202020']), shirt: '#7a3fbf', jacket: '#202020', sleeves: 'none', bare: Math.random() < 0.5, pants: '#4a4a4a', gloves: '#1a1a1a' }) },
+  bat: { label: 'BRUISER', hp: 130, speed: 1.35, weapon: 'bat', scale: 1.1, look: () => lookOf({ skin: pick(SKINS), hair: pick(HAIRC), hat: 'cap', hatCol: pick(['#c02020', '#203a80', '#1a1a1a']), shirt: '#eeeeee', jacket: pick(['#7a1c1c', '#1c3a7a', '#2a5a2a']), sleeves: 'long', pants: pick(['#2a2a3a', '#2d4f8a', '#3d3a30']), baggy: true, shoes: pick(['#1a1a1a', '#f0f0f0']), bulk: 1.2 }) },
   sword: { label: 'RONIN', hp: 110, speed: 1.95, weapon: 'sword', block: 0.3, look: () => lookOf({ skin: pick(SKINS), hair: '#111111', hairStyle: 'pony', band: '#eeeeee', shirt: '#1a1a1a', sleeves: 'long', pants: '#1a1a1a', shoes: '#333333' }) },
   gunman: { label: 'SHOOTER', hp: 80, speed: 1.8, weapon: 'gun', ai: 'ranged', look: () => lookOf({ skin: pick(SKINS), hair: pick(HAIRC), hairStyle: 'slick', glasses: true, shirt: '#d8d8d8', jacket: '#8a7355', coat: true, sleeves: 'long', pants: '#3a3a3a' }) },
-  rocco: { label: 'MINI-BOSS', name: 'ROCCO', hp: 416, speed: 1.45, weapon: 'bat', scale: 1.3, mini: true, look: () => lookOf({ skin: '#e8b48a', hairStyle: 'bald', beard: true, hair: '#3b2314', shirt: '#f4f4f4', sleeves: 'none', pants: '#2a2a4a', bulk: 1.35, belly: true }) },
+  rocco: { label: 'MINI-BOSS', name: 'ROCCO', hp: 416, speed: 1.45, weapon: 'bat', scale: 1.3, mini: true, look: () => lookOf({ skin: '#e8b48a', hairStyle: 'bald', beard: true, hair: '#3b2314', shirt: '#f4f4f4', sleeves: 'none', pants: '#2a2a4a', baggy: true, bulk: 1.35, belly: true, gloves: '#3a2010' }) },
   viper: { label: 'MINI-BOSS', name: 'VIPER', hp: 377, speed: 2.4, weapon: 'sword', scale: 1.15, mini: true, block: 0.45, look: () => lookOf({ skin: '#c68642', hair: '#eeeeee', hairStyle: 'long', shirt: '#111111', jacket: '#a01818', sleeves: 'long', pants: '#111111', band: '#111111' }) },
-  brutus: { label: 'MINI-BOSS', name: 'BRUTUS', hp: 400, speed: 1.4, weapon: 'bat', scale: 1.35, mini: true, look: () => lookOf({ skin: '#c68642', hairStyle: 'bald', beard: true, hair: '#2b2b2b', hat: 'cap', hatCol: '#1a2a4a', shirt: '#2f4f7a', sleeves: 'none', pants: '#3a3a3a', shoes: '#2a1a10', bulk: 1.45, belly: true }) },
+  brutus: { label: 'MINI-BOSS', name: 'BRUTUS', hp: 400, speed: 1.4, weapon: 'bat', scale: 1.35, mini: true, look: () => lookOf({ skin: '#c68642', hairStyle: 'bald', beard: true, hair: '#2b2b2b', hat: 'cap', hatCol: '#1a2a4a', shirt: '#2f4f7a', jacket: '#1a2a4a', bare: true, sleeves: 'none', pants: '#3a3a3a', baggy: true, shoes: '#2a1a10', bulk: 1.45, gloves: '#1a1a1a' }) },
   lucky: { label: 'MINI-BOSS', name: 'LUCKY', hp: 360, speed: 2.6, weapon: 'knife', scale: 1.15, mini: true, block: 0.35, look: () => lookOf({ skin: '#e0a878', hair: '#e8c060', hairStyle: 'slick', glasses: true, shirt: '#ff5aa0', sleeves: 'short', pants: '#f0e0c0', shoes: '#ffffff', chain: true }) },
   duke: { label: 'MINI-BOSS', name: 'DUKE', hp: 338, speed: 2.0, weapon: 'gun', ai: 'ranged', scale: 1.2, mini: true, look: () => lookOf({ skin: '#8d5524', hair: '#111111', hairStyle: 'flat', glasses: true, shirt: '#d4a017', jacket: '#f0f0f0', sleeves: 'long', pants: '#f0f0f0', shoes: '#d4a017', chain: true }) },
   boss: { label: 'BOSS', name: 'DON CARLO MORETTI', hp: 700, speed: 1.6, scale: 1.45, boss: true, variant: 1, look: () => BOSS_LOOK(1) },
