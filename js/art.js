@@ -10,6 +10,7 @@ const A_PI = Math.PI, A_TAU = Math.PI * 2;
 const a_ease = t => t * t * (3 - 2 * t);
 const a_c01 = t => (t < 0 ? 0 : t > 1 ? 1 : t);
 const A_M = 24; // overscan margin so camera shake never shows the canvas edge
+let a_ink = 1;  // outline weight multiplier: raised only while a fighter is being drawn
 
 // Real-time decorative clock in 60 Hz ticks (neon flicker, waves, cutscene props).
 function a_T() { return (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 16.667; }
@@ -53,7 +54,7 @@ function a_text(c, s, x, y, size, col, align) {
   c.font = size + 'px ' + TF; c.textAlign = align || 'center'; c.textBaseline = 'middle';
   c.fillStyle = col; c.fillText(s, x, y);
 }
-function a_outline(c, w) { c.lineWidth = w || 2; c.strokeStyle = OUT; c.lineJoin = 'round'; c.lineCap = 'round'; }
+function a_outline(c, w) { c.lineWidth = (w || 2) * a_ink; c.strokeStyle = OUT; c.lineJoin = 'round'; c.lineCap = 'round'; }
 
 // =====================================================================
 // DATA TABLES
@@ -490,7 +491,7 @@ function renderWorld(c, w) {
   for (const f of fighters) {
     if (!f || f.state === 'out') continue;
     const sx = f.x - camX; if (sx < -220 || sx > W + 220) continue;
-    const z = f.z || 0, k = 1 - Math.min(1, z / 160) * 0.6, sc = f.scale || 1, lay = f.state === 'down' || f.state === 'fall' ? 1.5 : 1;
+    const z = f.z || 0, k = 1 - Math.min(1, z / 160) * 0.6, sc = (f.scale || 1) * a_rsOf(f), lay = f.state === 'down' || f.state === 'fall' ? 1.5 : 1;
     c.fillStyle = 'rgba(0,0,0,' + (0.38 * k) + ')'; ellipse(c, sx, f.y, 27 * sc * (0.5 + 0.5 * k) * lay, 7.5 * sc * k * (lay > 1 ? 0.9 : 1)); c.fill();
   }
   for (const pg of amb.pigeons) { const sx = pg.x - camX; if (sx < -30 || sx > W + 30) continue; c.fillStyle = 'rgba(0,0,0,0.25)'; ellipse(c, sx, pg.y, 7, 2); c.fill(); }
@@ -1868,6 +1869,263 @@ const AP = {
   slide: { slide: true, A: a_P({ lean: -0.55, fT: 0.8, fK: 0.3, bT: -0.3, bK: 1.2, fA: 1.2, fE: 0.4, bA: -0.3, bE: 0.2, hd: 0.5 }), B: a_P({ lean: -1.15, fT: 1.12, fK: 0.04, bT: -0.35, bK: 1.9, fA: 1.4, fE: 0.2, bA: -0.4, bE: 0.0, hd: 0.85, ox: -4 }) },
   knee: { A: a_P({ lean: 0.18, fT: 0.4, fK: 0.3, bT: -0.4, bK: 0.3, fA: 1.4, fE: 0.5, bA: 1.2, bE: 0.6, ox: 6 }), B: a_P({ lean: 0.22, fT: 1.45, fK: 1.8, bT: -0.35, bK: 0.2, fA: 1.3, fE: 0.5, bA: 1.2, bE: 0.6, ox: 8 }) }
 };
+
+// ---------------- per-character body language ----------------
+// Every fighter kind has its own stance, idle, walk, build and its own take on some moves, so a
+// boxer, a heavy brawler, a kickboxer, a street punk or a sword fighter read differently at a glance.
+//  guard: unarmed fighting stance. wg: stance while holding the kind's own weapon. p2: boss phase 2.
+//  idle: r breathing rate, arm/ln breathing size, hop+hr bounce on the toes, flex knee give on landing,
+//        sh weight shift (hip px), nod head bob, tw knife twirl speed, tap bat tap rate, trem blade tremble,
+//        wave weapon-hand wave, paw hoof-scrape (bull).
+//  walk: r cycle rate, amp stride, kn knee lift, kb base knee bend, ln lean, dip knee give on footfall,
+//        hop bounce, ox hip sway (px), nod head bob, arms 'guard' | 'swing' | 'front' (weapon hand steady)
+//        | 'both' (two hands on the weapon), as arm swing, fa0/fe/ba0/be resting arm angles.
+//  build: sh shoulders, wa waist, arm, leg, fist, foot (size multipliers on top of look.bulk).
+//  atk: signature versions of shared moves, by atk.pose. hop lifts the body during the move.
+//  block: own block pose.
+function a_K(base, A, B, extra) { return Object.assign({}, AP[base], extra || {}, { A: a_P(A), B: a_P(B) }); }
+// hd head size and eye openness apply only to styled fighters (heroic proportions, gritty eyes)
+const A_BD0 = { sh: 1, wa: 1, arm: 1, leg: 1, fist: 1, foot: 1, hd: 1, eye: 1 };
+const a_bd = o => Object.assign({}, A_BD0, { hd: 0.93, eye: 0.68 }, o);
+const A_CHOP = a_K('swing',   // two-handed overhead chop with a bat
+  { lean: -0.22, fT: 0.32, fK: 0.3, bT: -0.45, bK: 0.3, fA: 2.75, fE: 0.5, bA: 2.55, bE: 0.75, wr: 0.85, hd: -0.15, ox: -5 },
+  { lean: 0.48, fT: 0.7, fK: 0.25, bT: -0.65, bK: 0.1, fA: 1.3, fE: 0.15, bA: 1.15, bE: 0.35, wr: -0.35, hd: 0.2, ox: 14 });
+const A_LUNGE = a_K('stab',   // low, sneaky knife lunge
+  { lean: 0.3, fT: 0.55, fK: 1.0, bT: -0.5, bK: 0.8, fA: 0.2, fE: 2.2, bA: 0.45, bE: 1.6, wr: -1.1, hd: -0.2, ox: -4 },
+  { lean: 0.6, fT: 1.0, fK: 0.35, bT: -0.9, bK: 0.15, fA: 1.55, fE: 0.05, bA: -0.3, bE: 0.6, wr: 0, hd: 0.1, ox: 18 });
+const A_HAY = a_K('cross',    // wild looping haymaker
+  { lean: -0.2, fT: 0.3, fK: 0.3, bT: -0.45, bK: 0.3, fA: 0.6, fE: 1.3, bA: -1.9, bE: 0.9, hd: -0.15, ox: -6 },
+  { lean: 0.42, fT: 0.62, fK: 0.3, bT: -0.6, bK: 0.1, fA: 0.3, fE: 1.0, bA: 1.45, bE: 0.5, hd: 0.2, ox: 14 });
+const A_STY = {
+  // AXEL - ex-boxer: tight high guard, bouncing on the toes, snappy straight punches, rising uppercut
+  danny: {
+    guard: a_P({ lean: 0.17, fT: 0.36, fK: 0.36, bT: -0.44, bK: 0.32, fA: 0.42, fE: 2.3, bA: 0.2, bE: 2.5, hd: 0.14 }),
+    idle: { r: 0.06, hop: 2.4, hr: 0.15, flex: 0.16, nod: 0.03 },
+    walk: { r: 0.21, amp: 0.4, kn: 0.6, kb: 0.18, ln: 0.18, hop: 1.4, arms: 'guard', as: 0.08 },
+    build: a_bd({ sh: 1.14, wa: 0.9, arm: 1.12, leg: 1.04, fist: 1.25, foot: 1.08 }),
+    atk: {
+      jab: a_K('jab', { lean: 0.1, fT: 0.36, fK: 0.36, bT: -0.44, bK: 0.32, fA: 0.3, fE: 2.5, bA: 0.2, bE: 2.5, hd: 0.14, ox: -3 },
+        { lean: 0.3, fT: 0.62, fK: 0.2, bT: -0.58, bK: 0.14, fA: 1.6, fE: 0.02, bA: 0.25, bE: 2.5, hd: 0.18, ox: 11 }),
+      cross: a_K('cross', { lean: 0.05, fT: 0.36, fK: 0.4, bT: -0.44, bK: 0.4, fA: 0.45, fE: 2.3, bA: -0.3, bE: 2.7, hd: 0.1, ox: -4 },
+        { lean: 0.38, fT: 0.6, fK: 0.32, bT: -0.66, bK: 0.08, fA: 0.45, fE: 2.3, bA: 1.58, bE: 0.04, hd: 0.18, ox: 15 }),
+      upper: a_K('upper', { lean: 0.32, fT: 0.75, fK: 1.15, bT: -0.5, bK: 1.05, fA: 0.45, fE: 2.2, bA: -0.25, bE: 1.0, hd: 0.2, ox: -2 },
+        { lean: -0.12, fT: 0.4, fK: 0.15, bT: -0.4, bK: 0.1, fA: 0.4, fE: 2.2, bA: 1.3, bE: 1.6, hd: -0.15, ox: 9 })
+    }
+  },
+  // ALEX - heavy hitter: wide low stance, slow heavy breathing, stomping walk, hooks and a haymaker
+  marcus: {
+    guard: a_P({ lean: 0.22, fT: 0.5, fK: 0.55, bT: -0.55, bK: 0.48, fA: 0.7, fE: 1.65, bA: 0.5, bE: 1.85, hd: 0.2 }),
+    idle: { r: 0.045, arm: 0.07, ln: 0.035, nod: 0.02 },
+    walk: { r: 0.135, amp: 0.55, kn: 0.95, kb: 0.2, ln: 0.22, dip: 0.25, arms: 'guard', as: 0.22, ox: 2.2, nod: 0.05 },
+    build: a_bd({ sh: 1.26, wa: 1.02, arm: 1.26, leg: 1.16, fist: 1.42, foot: 1.16 }),
+    block: a_P({ lean: 0.2, fT: 0.5, fK: 0.6, bT: -0.55, bK: 0.5, fA: 1.15, fE: 1.95, bA: 1.0, bE: 2.1, hd: 0.3 }),
+    atk: {
+      jab: a_K('jab', { lean: 0.12, fT: 0.5, fK: 0.55, bT: -0.55, bK: 0.48, fA: 0.1, fE: 1.9, bA: 0.5, bE: 1.85, hd: 0.2, ox: -4 },
+        { lean: 0.34, fT: 0.7, fK: 0.35, bT: -0.6, bK: 0.3, fA: 1.5, fE: 1.15, bA: 0.45, bE: 1.9, hd: 0.22, ox: 9 }),
+      cross: a_K('cross', { lean: -0.15, fT: 0.45, fK: 0.55, bT: -0.55, bK: 0.55, fA: 0.6, fE: 1.7, bA: -0.5, bE: 2.6, hd: 0.1, ox: -6 },
+        { lean: 0.5, fT: 0.8, fK: 0.4, bT: -0.8, bK: 0.08, fA: 0.5, fE: 1.6, bA: 1.55, bE: 0.05, hd: 0.3, ox: 18 }),
+      upper: a_K('upper', { lean: 0.45, fT: 0.8, fK: 1.3, bT: -0.5, bK: 1.2, fA: 0.6, fE: 1.7, bA: -0.5, bE: 0.7, hd: 0.3, ox: -3 },
+        { lean: -0.25, fT: 0.35, fK: 0.1, bT: -0.3, bK: 0.1, fA: 0.5, fE: 1.6, bA: 2.3, bE: 0.6, hd: -0.3, ox: 8 }),
+      kick: a_K('kick', { lean: -0.05, fT: 1.35, fK: 2.1, bT: -0.2, bK: 0.3, fA: 0.7, fE: 1.65, bA: 0.5, bE: 1.85, ox: -3 },
+        { lean: -0.28, fT: 1.25, fK: 0.1, bT: -0.25, bK: 0.25, fA: 0.4, fE: 1.6, bA: 0.3, bE: 1.8, ox: 8 }),
+      jkick: a_K('jkick', { lean: 0.1, fT: 1.2, fK: 2.2, bT: 0.1, bK: 1.6, fA: 2.5, fE: 0.6, bA: 2.3, bE: 0.7 },
+        { lean: 0.25, fT: 1.7, fK: 2.5, bT: -0.2, bK: 1.3, fA: 1.2, fE: 0.4, bA: 1.0, bE: 0.5, ox: 6 })
+    }
+  },
+  // KAT - kickboxer: upright long guard, fast bounce, light steps, flying knee, high roundhouse
+  kat: {
+    guard: a_P({ lean: 0.04, fT: 0.24, fK: 0.2, bT: -0.32, bK: 0.16, fA: 0.95, fE: 1.65, bA: 0.6, bE: 2.25, hd: 0.06 }),
+    idle: { r: 0.08, hop: 3, hr: 0.2, flex: 0.12, sh: 1.2 },
+    walk: { r: 0.22, amp: 0.5, kn: 0.75, kb: 0.1, ln: 0.07, hop: 2.2, ox: 1.6, arms: 'guard', as: 0.06 },
+    build: a_bd({ sh: 0.95, wa: 0.84, arm: 0.94, leg: 1.04, fist: 1.08, foot: 1.0, hd: 0.96, eye: 0.85 }),
+    block: a_P({ lean: -0.05, fT: 1.25, fK: 2.0, bT: -0.2, bK: 0.15, fA: 0.8, fE: 2.4, bA: 0.6, bE: 2.5, hd: 0.15 }),   // shin check
+    atk: {
+      jab: a_K('jab', { lean: 0.02, fT: 0.24, fK: 0.2, bT: -0.32, bK: 0.16, fA: 0.8, fE: 1.9, bA: 0.6, bE: 2.25, hd: 0.06, ox: -2 },
+        { lean: 0.22, fT: 0.5, fK: 0.1, bT: -0.5, bK: 0.08, fA: 1.62, fE: 0.0, bA: 0.6, bE: 2.3, hd: 0.1, ox: 12 }),
+      upper: a_K('upper', { lean: 0.15, fT: 0.3, fK: 0.8, bT: -0.45, bK: 0.7, fA: 1.6, fE: 1.0, bA: 1.4, bE: 1.0, ox: -2 },
+        { lean: -0.12, fT: 1.9, fK: 2.5, bT: -0.3, bK: 0.3, fA: 1.3, fE: 0.7, bA: 1.1, bE: 0.8, hd: 0.05, ox: 10 }, { hop: 9 }),   // flying knee
+      kick: a_K('kick', { lean: -0.2, fT: 1.3, fK: 2.3, bT: -0.15, bK: 0.15, fA: 0.9, fE: 1.8, bA: -0.3, bE: 0.5, ox: -2 },
+        { lean: -0.6, fT: 2.2, fK: 0.12, bT: -0.1, bK: 0.06, fA: 0.7, fE: 2.3, bA: -0.6, bE: 0.3, hd: 0.25, ox: 2 }),   // high roundhouse
+      jkick: a_K('jkick', { lean: -0.15, fT: 1.2, fK: 2.2, bT: 0.6, bK: 2.2, fA: 1.4, fE: 1.4, bA: 0.8, bE: 1.6 },
+        { lean: -0.45, fT: 1.62, fK: 0.02, bT: 0.9, bK: 2.4, fA: 0.4, fE: 1.8, bA: -0.6, bE: 0.6, ox: 4 })   // flying side kick
+    }
+  },
+  // street punk: chin up, fists low, rolling swagger, wild haymaker, low stomp kick
+  thug: {
+    guard: a_P({ lean: 0.0, fT: 0.3, fK: 0.22, bT: -0.36, bK: 0.2, fA: 0.38, fE: 1.35, bA: 0.12, bE: 1.4, hd: -0.12 }),
+    idle: { r: 0.05, sh: 2.5, nod: 0.06, arm: 0.06 },
+    walk: { r: 0.14, amp: 0.55, kn: 0.55, kb: 0.1, ln: -0.02, dip: 0.1, arms: 'swing', as: 0.45, fa0: 0.25, fe: 1.0, ba0: 0.1, be: 1.0, ox: 2.6, nod: 0.06 },
+    build: a_bd({ sh: 1.12, wa: 0.95, arm: 1.16, leg: 1.04, fist: 1.22, foot: 1.06 }),
+    atk: {
+      cross: A_HAY,
+      kick: a_K('kick', { lean: 0.05, fT: 0.9, fK: 1.6, bT: -0.3, bK: 0.2, fA: 0.4, fE: 1.3, bA: 0.1, bE: 1.4, ox: -2 },
+        { lean: -0.1, fT: 0.85, fK: 0.05, bT: -0.35, bK: 0.15, fA: 0.3, fE: 1.2, bA: -0.3, bE: 0.8, ox: 6 })
+    }
+  },
+  // knife punk: hunched and low, blade forward, quick crouched steps, lunging stab
+  knife: {
+    wg: a_P({ lean: 0.38, fT: 0.55, fK: 0.9, bT: -0.45, bK: 0.75, fA: 1.05, fE: 0.55, bA: 0.45, bE: 1.7, hd: -0.2, wr: -0.4 }),
+    idle: { r: 0.09, sh: 1.5, nod: 0.04, wave: 0.14 },
+    walk: { r: 0.23, amp: 0.45, kn: 0.85, kb: 0.45, ln: 0.38, arms: 'front', as: 0.35, ba0: 0.4, be: 1.4, ox: 1 },
+    build: a_bd({ sh: 0.98, wa: 0.84, fist: 1.08 }),
+    atk: { stab: A_LUNGE, cross: A_HAY }
+  },
+  // bruiser: bat resting on the shoulder, lumbering walk, two-handed overhead chop
+  bat: {
+    wg: a_P({ lean: 0.06, fT: 0.42, fK: 0.32, bT: -0.48, bK: 0.26, fA: 0.55, fE: 2.05, bA: 0.18, bE: 0.55, hd: -0.04, wr: 1.25 }),
+    idle: { r: 0.05, tap: 0.12, arm: 0.04, nod: 0.02 },
+    walk: { r: 0.12, amp: 0.55, kn: 0.6, kb: 0.15, ln: 0.12, dip: 0.2, arms: 'front', as: 0.4, ba0: 0.15, be: 0.6, ox: 2.2 },
+    build: a_bd({ sh: 1.22, wa: 1.05, arm: 1.22, leg: 1.12, fist: 1.28, foot: 1.12 }),
+    atk: { swing: A_CHOP, cross: A_HAY }
+  },
+  // ronin: low wide stance, blade held forward in both hands, gliding steps, long lunging cut
+  sword: {
+    wg: a_P({ lean: 0.12, fT: 0.55, fK: 0.62, bT: -0.72, bK: 0.42, fA: 0.95, fE: 0.85, bA: 1.05, bE: 0.65, hd: 0.06, wr: 0.45 }),
+    idle: { r: 0.04, arm: 0.015, ln: 0.01, trem: 0.03 },
+    walk: { r: 0.12, amp: 0.38, kn: 0.25, kb: 0.55, ln: 0.12, arms: 'both' },
+    build: a_bd({ sh: 1.04, wa: 0.88, arm: 1.02, leg: 1.04, fist: 1.08 }),
+    atk: {
+      slash: a_K('slash', { lean: -0.05, fT: 0.5, fK: 0.8, bT: -0.7, bK: 0.6, fA: 2.6, fE: 0.55, bA: 2.4, bE: 0.7, wr: 0.9, ox: -6 },
+        { lean: 0.55, fT: 1.0, fK: 0.35, bT: -1.0, bK: 0.08, fA: 1.35, fE: 0.1, bA: 1.2, bE: 0.3, wr: -0.55, hd: 0.15, ox: 20 })
+    }
+  },
+  // shooter: upright and cool, gun held low, measured stride, two-handed aim
+  gunman: {
+    wg: a_P({ lean: -0.04, fT: 0.16, fK: 0.08, bT: -0.22, bK: 0.08, fA: 0.4, fE: 0.3, bA: 0.04, bE: 0.5, hd: -0.05, wr: 0.15 }),
+    idle: { r: 0.04, sh: 1.2, nod: 0.03 },
+    walk: { r: 0.15, amp: 0.55, kn: 0.55, kb: 0.08, ln: 0.02, arms: 'front', as: 0.3, ba0: 0.05, be: 0.5 },
+    build: a_bd({ sh: 1.04, wa: 0.92 }),
+    atk: {
+      aim: a_K('aim', { lean: 0.06, fT: 0.3, fK: 0.2, bT: -0.35, bK: 0.2, fA: 1.55, fE: 0.02, bA: 1.35, bE: 0.35, wr: 0 },
+        { lean: -0.05, fT: 0.3, fK: 0.2, bT: -0.35, bK: 0.2, fA: 1.68, fE: 0.12, bA: 1.4, bE: 0.4, wr: 0, ox: -3 })
+    }
+  },
+  // ROCCO: big belly pushed forward, bat on the shoulder, side-to-side waddle
+  rocco: {
+    wg: a_P({ lean: -0.06, fT: 0.4, fK: 0.3, bT: -0.45, bK: 0.25, fA: 0.55, fE: 2.05, bA: 0.25, bE: 0.9, hd: -0.1, wr: 1.25 }),
+    idle: { r: 0.045, tap: 0.08, arm: 0.05, ln: 0.03 },
+    walk: { r: 0.11, amp: 0.45, kn: 0.5, kb: 0.1, ln: -0.05, dip: 0.2, arms: 'front', as: 0.3, ba0: 0.25, be: 0.9, ox: 3.2, nod: 0.04 },
+    build: a_bd({ sh: 1.16, wa: 1.08, arm: 1.25, leg: 1.18, fist: 1.36, foot: 1.18 }),
+    atk: { swing: A_CHOP, cross: A_HAY }
+  },
+  // VIPER: fencer's en garde, back arm raised, long graceful steps, flying lunge
+  viper: {
+    wg: a_P({ lean: 0.02, fT: 0.5, fK: 0.42, bT: -0.6, bK: 0.4, fA: 1.4, fE: 0.12, bA: -2.3, bE: -0.7, hd: 0.0, wr: -0.08 }),
+    idle: { r: 0.06, hop: 1.4, hr: 0.12, flex: 0.1, trem: 0.04 },
+    walk: { r: 0.15, amp: 0.7, kn: 0.6, kb: 0.15, ln: 0.03, arms: 'both' },
+    build: a_bd({ sh: 1.0, wa: 0.85, fist: 1.05 }),
+    atk: {
+      slash: a_K('slash', { lean: -0.1, fT: 0.45, fK: 0.7, bT: -0.55, bK: 0.6, fA: 2.3, fE: 0.6, bA: -2.0, bE: -0.8, wr: 0.6, ox: -4 },
+        { lean: 0.45, fT: 1.1, fK: 0.2, bT: -1.0, bK: 0.05, fA: 1.5, fE: 0.05, bA: -1.4, bE: -0.2, wr: -0.2, ox: 22 })
+    }
+  },
+  // BRUTUS: gorilla hunch, bat dragged low, knuckle-heavy lumber, overhead smash
+  brutus: {
+    wg: a_P({ lean: 0.42, fT: 0.55, fK: 0.7, bT: -0.55, bK: 0.6, fA: 0.35, fE: 0.35, bA: 0.25, bE: 0.25, hd: -0.25, wr: 0.25 }),
+    idle: { r: 0.04, arm: 0.06, ln: 0.04, nod: 0.05 },
+    walk: { r: 0.11, amp: 0.5, kn: 0.65, kb: 0.3, ln: 0.44, dip: 0.25, arms: 'front', as: 0.3, ba0: 0.25, be: 0.3, ox: 3 },
+    build: a_bd({ sh: 1.3, wa: 1.1, arm: 1.36, leg: 1.2, fist: 1.46, foot: 1.2 }),
+    atk: { swing: A_CHOP, cross: A_HAY }
+  },
+  // LUCKY: jittery and bouncy, twirling the knife, skipping steps
+  lucky: {
+    wg: a_P({ lean: 0.24, fT: 0.42, fK: 0.62, bT: -0.42, bK: 0.52, fA: 0.85, fE: 1.0, bA: 0.5, bE: 1.9, hd: 0.06, wr: -0.6 }),
+    idle: { r: 0.1, hop: 2.4, hr: 0.26, flex: 0.14, tw: 0.35 },
+    walk: { r: 0.22, amp: 0.6, kn: 0.95, kb: 0.2, ln: 0.2, hop: 3, arms: 'front', as: 0.35, ba0: 0.5, be: 1.6 },
+    build: a_bd({ sh: 0.98, wa: 0.86, fist: 1.08 }),
+    atk: { stab: A_LUNGE }
+  },
+  // DUKE: leaning back with the gun up by the shoulder, rolling pimp walk, aims leaning back
+  duke: {
+    wg: a_P({ lean: -0.12, fT: 0.22, fK: 0.1, bT: -0.3, bK: 0.12, fA: 0.35, fE: 2.35, bA: 0.08, bE: 0.35, hd: -0.12, wr: 0.55 }),
+    idle: { r: 0.05, sh: 1.6, nod: 0.05 },
+    walk: { r: 0.12, amp: 0.55, kn: 0.6, kb: 0.1, ln: -0.12, dip: 0.28, arms: 'front', as: 0.5, ba0: 0.15, be: 0.6, ox: 2.4, nod: 0.08 },
+    build: a_bd({ sh: 1.08, wa: 0.94, arm: 1.06, fist: 1.12 }),
+    atk: {
+      aim: a_K('aim', { lean: -0.15, fT: 0.25, fK: 0.12, bT: -0.32, bK: 0.12, fA: 1.55, fE: 0.02, bA: 0.1, bE: 0.4, wr: 0 },
+        { lean: -0.22, fT: 0.25, fK: 0.12, bT: -0.32, bK: 0.12, fA: 1.7, fE: 0.15, bA: 0.1, bE: 0.4, wr: 0, ox: -4 })
+    }
+  },
+  // DON MORETTI: chin up, belly out, arms held wide, slow heavy steps; squares up in phase 2
+  boss: {
+    guard: a_P({ lean: -0.06, fT: 0.3, fK: 0.22, bT: -0.35, bK: 0.2, fA: 0.62, fE: 1.45, bA: 0.4, bE: 1.25, hd: -0.1 }),
+    p2: a_P({ lean: 0.14, fT: 0.42, fK: 0.4, bT: -0.5, bK: 0.35, fA: 0.6, fE: 1.9, bA: 0.4, bE: 2.1, hd: 0.12 }),
+    idle: { r: 0.035, arm: 0.04, ln: 0.03, nod: 0.02 },
+    walk: { r: 0.115, amp: 0.45, kn: 0.5, kb: 0.1, ln: -0.04, dip: 0.18, arms: 'swing', as: 0.25, fa0: 0.5, fe: 1.3, ba0: 0.35, be: 1.2, ox: 2.4 },
+    build: a_bd({ sh: 1.14, wa: 1.0, arm: 1.2, leg: 1.12, fist: 1.36, foot: 1.12 }),
+    atk: {
+      cross: a_K('cross', { lean: -0.22, fT: 0.3, fK: 0.3, bT: -0.45, bK: 0.3, fA: 0.6, fE: 1.5, bA: -1.2, bE: 2.0, hd: -0.15, ox: -6 },
+        { lean: 0.42, fT: 0.6, fK: 0.3, bT: -0.62, bK: 0.1, fA: 0.4, fE: 1.4, bA: 1.6, bE: 0.3, hd: 0.2, ox: 14 })
+    }
+  },
+  // TONY "THE BULL": head down like a charging bull, paws the ground, stomping walk
+  bull: {
+    guard: a_P({ lean: 0.45, fT: 0.6, fK: 0.8, bT: -0.6, bK: 0.6, fA: 0.95, fE: 1.15, bA: 0.6, bE: 1.4, hd: 0.3 }),
+    idle: { r: 0.05, paw: 1, arm: 0.04, nod: 0.05 },
+    walk: { r: 0.13, amp: 0.6, kn: 0.7, kb: 0.25, ln: 0.45, dip: 0.2, arms: 'guard', as: 0.2, ox: 2 },
+    build: a_bd({ sh: 1.3, wa: 1.06, arm: 1.32, leg: 1.18, fist: 1.42, foot: 1.18 }),
+    atk: {
+      cross: a_K('cross', { lean: 0.2, fT: 0.5, fK: 0.7, bT: -0.6, bK: 0.6, fA: 0.9, fE: 1.2, bA: -1.0, bE: 1.6, hd: 0.3, ox: -6 },
+        { lean: 0.6, fT: 0.8, fK: 0.4, bT: -0.8, bK: 0.1, fA: 0.6, fE: 1.2, bA: 1.5, bE: 0.4, hd: 0.35, ox: 16 })
+    }
+  }
+};
+const a_styLook = new WeakMap();
+// style for a fighter: by kind, else (cutscene actors, menu previews) by its look
+function a_styOf(f) {
+  let S = A_STY[f.kind]; if (S) return S;
+  const lk = f.look; if (!lk || typeof lk !== 'object' || a_isKid(lk)) return null;
+  if (a_styLook.has(lk)) return a_styLook.get(lk);
+  let k = null;
+  for (const id in HEROES) if (HEROES[id].look === lk) k = id;
+  if (!k && lk.belly && lk.mustache) k = 'boss';
+  S = k ? A_STY[k] : null;
+  a_styLook.set(lk, S);
+  return S;
+}
+// the stance a styled fighter returns to
+function a_guardOf(S, f, wk) {
+  if (f.phase2 && S.p2) return S.p2;
+  if (wk && S.wg) return S.wg;
+  return S.guard || A_G;
+}
+function a_idleSty(an, I, G, o) {
+  const p = Object.assign({}, G), br = Math.sin(an * I.r);
+  p.lean += br * (I.ln || 0.02); p.fA += br * (I.arm || 0.03); p.bA += br * (I.arm || 0.03); p.fE += br * 0.05;
+  if (I.hop) {   // bouncing on the toes: up in the air, knees give on each landing
+    const b = Math.abs(Math.sin(an * I.hr));
+    o.ty = I.hop * b; p.fK += (1 - b) * I.flex; p.bK += (1 - b) * I.flex;
+  }
+  if (I.sh) p.ox += Math.sin(an * I.r * 0.5) * I.sh;
+  if (I.nod) p.hd += Math.sin(an * I.r * 2) * I.nod;
+  if (I.tw) p.wr = (G.wr || 0) + an * I.tw;                                       // knife spinning between the fingers
+  if (I.tap) p.wr = (G.wr || 0) - Math.max(0, Math.sin(an * I.tap)) * 0.3;          // bat tapping the shoulder
+  if (I.trem) p.wr = (G.wr || 0) + Math.sin(an * 0.9) * I.trem;
+  if (I.wave) { const s = Math.sin(an * I.r * 2); p.fA += s * I.wave; p.wr = (G.wr || 0) - s * I.wave * 1.5; }
+  if (I.paw) {   // bull scraping the ground with the front foot every few seconds
+    const u = (an % 150) / 150;
+    if (u > 0.7) { const s = Math.sin((u - 0.7) / 0.3 * A_TAU * 2); p.fT += -0.5 * Math.max(0, s) + 0.15; p.fK += 0.6 * Math.max(0, s); p.hd += 0.1; }
+  }
+  return p;
+}
+function a_walkSty(an, Wk, G, wk, o) {
+  const ph = an * Wk.r, s1 = Math.sin(ph), cs = Math.cos(ph), ac = Math.abs(cs), kb = Wk.kb || 0.07;
+  const dip = (Wk.dip || 0) * (1 - ac);   // knees give when the feet are planted wide
+  const p = a_P({
+    lean: Wk.ln + (Wk.dip || 0) * 0.15 * (1 - ac), hd: (G.hd || 0) + (Wk.nod || 0) * (ac - 0.5), wr: G.wr,
+    fT: s1 * Wk.amp + 0.05, fK: Math.max(0, cs) * Wk.kn + kb + dip, bT: -s1 * Wk.amp - 0.05, bK: Math.max(0, -cs) * Wk.kn + kb + dip,
+    ox: (Wk.ox || 0) * s1
+  });
+  let arms = Wk.arms || 'guard';
+  if ((arms === 'front' || arms === 'both') && !wk) arms = 'guard';
+  const as = Wk.as || 0.2;
+  if (arms === 'swing') { p.fA = -s1 * as + (Wk.fa0 || 0.1); p.fE = Wk.fe || 0.5; p.bA = s1 * as + (Wk.ba0 || 0.1); p.bE = Wk.be || 0.5; }
+  else if (arms === 'front') { p.fA = G.fA + Math.sin(ph * 2) * 0.03; p.fE = G.fE; p.bA = s1 * as + (Wk.ba0 || 0.1); p.bE = Wk.be || 0.5; }
+  else if (arms === 'both') { p.fA = G.fA + Math.sin(ph * 2) * 0.02; p.fE = G.fE; p.bA = G.bA + Math.sin(ph * 2) * 0.02; p.bE = G.bE; }
+  else { p.fA = G.fA - s1 * as; p.fE = G.fE; p.bA = G.bA + s1 * as; p.bE = G.bE; }
+  if (Wk.hop) o.ty = Wk.hop * ac * ac;
+  return p;
+}
 let a_defLookV = null;
 function a_defLook() { return a_defLookV || (a_defLookV = lookOf({})); }
 function a_cols(look) {
@@ -1907,11 +2165,13 @@ function a_jumpPose(f) {
 // Builds the target pose for this tick and fills the render options object `o`.
 function a_target(f, look, o) {
   const state = f.state || 'idle', st = f.st || 0, an = f.anim || 0, cas = !!f.casual, wk = f.weapon || null;
-  const guard = cas ? A_C : A_G;
+  const S = cas ? null : o.S;   // own body language (relaxed civilians and cutscene poses keep the shared one)
+  const guard = cas ? A_C : S ? a_guardOf(S, f, wk) : A_G;
   let p;
   switch (state) {
-    case 'walk': p = a_walkPose(an, cas, 0.17, cas ? 0.55 : (f.boss ? 0.5 : 0.65)); break;
+    case 'walk': p = S && S.walk ? a_walkSty(an, S.walk, guard, wk, o) : a_walkPose(an, cas, 0.17, cas ? 0.55 : (f.boss ? 0.5 : 0.65)); break;
     case 'idle': {
+      if (S && S.idle) { p = a_idleSty(an, S.idle, guard, o); break; }
       p = Object.assign({}, guard); const br = Math.sin(an * 0.07);
       p.lean += br * 0.02; p.fA += br * 0.03; p.bA += br * 0.03; p.fE += br * 0.05;
       if (cas && f.state === 'idle' && f.talk) o.mouth = Math.abs(Math.sin(an * 0.4)) * 0.8;
@@ -1931,9 +2191,9 @@ function a_target(f, look, o) {
     case 'down': p = Object.assign({}, A_DOWN); o.ang = A_PI / 2 - 0.05; o.eyes = f.dead ? 'x' : 'closed'; break;
     case 'getup': {
       const u = a_c01(st / 20);
-      p = a_mix(A_DOWN, A_G, a_ease(u)); o.ang = (1 - a_ease(u)) * (A_PI / 2 - 0.05); o.eyes = 'squint'; break;
+      p = a_mix(A_DOWN, guard, a_ease(u)); o.ang = (1 - a_ease(u)) * (A_PI / 2 - 0.05); o.eyes = 'squint'; break;
     }
-    case 'block': p = a_P({ lean: 0.1, fT: 0.4, fK: 0.5, bT: -0.45, bK: 0.4, fA: 0.7, fE: 2.35, bA: 0.55, bE: 2.45, hd: 0.15 }); break;
+    case 'block': p = S && S.block ? Object.assign({}, S.block) : a_P({ lean: 0.1, fT: 0.4, fK: 0.5, bT: -0.45, bK: 0.4, fA: 0.7, fE: 2.35, bA: 0.55, bE: 2.45, hd: 0.15 }); break;
     case 'grab': {
       if (f.kneeT > 0) { p = Object.assign({}, AP.knee.B); o.mouth = 0.5; }
       else { p = a_P({ lean: 0.18, fT: 0.4, fK: 0.3, bT: -0.4, bK: 0.3, fA: 1.4, fE: 0.5, bA: 1.2, bE: 0.6, ox: 6 }); o.open = true; }
@@ -2006,9 +2266,10 @@ function a_target(f, look, o) {
     case 'hug': p = a_P({ lean: 0.12, fT: 0.25, fK: 0.2, bT: -0.25, bK: 0.2, fA: 1.65, fE: 0.6, bA: 1.4, bE: 0.7, hd: 0.2, ox: 4 }); o.smile = 1; o.eyes = 'closed'; o.open = true; break;
     case 'attack': {
       const a = f.atk;
-      if (!a) { p = Object.assign({}, A_G); break; }
-      const K = AP[a.pose] || AP.jab, wind = Math.max(0, a.wind || 0), act = Math.max(1, a.act || 1), rec = Math.max(1, a.rec || 1), t = a.t || 0;
-      const G = a_res(A_G, wk), KA = a_res(K.A, wk), KB = a_res(K.B, wk);
+      if (!a) { p = Object.assign({}, guard); break; }
+      const own = S && S.atk ? S.atk[a.pose] : null;
+      const K = (own && (!(own.sw || own.stab) || wk) ? own : null) || AP[a.pose] || AP.jab, wind = Math.max(0, a.wind || 0), act = Math.max(1, a.act || 1), rec = Math.max(1, a.rec || 1), t = a.t || 0;
+      const G = a_res(guard, wk), KA = a_res(K.A, wk), KB = a_res(K.B, wk);
       if (t < wind) p = a_mix(G, KA, a_ease(a_c01((t / Math.max(1, wind)) * (K.ru || 1))));
       else if (t < wind + act) p = a_mix(KA, KB, a_c01((t - wind) / Math.max(1, act * 0.4)));
       else {
@@ -2017,6 +2278,7 @@ function a_target(f, look, o) {
         if (ov) for (const k of A_KEYS) p[k] += (KB[k] - KA[k]) * ov * (1 - e);   // follow-through
       }
       if (K.slide) o.slide = t < wind ? a_ease(a_c01(t / Math.max(1, wind))) : t < wind + act ? 1 : 1 - a_ease(a_c01((t - wind - act) / rec));
+      if (K.hop) o.ty = K.hop * (t < wind ? a_ease(a_c01(t / Math.max(1, wind))) : t < wind + act ? 1 : 1 - a_ease(a_c01((t - wind - act) / rec)));
       if (K.air) o.air = true;
       if (K.bF) o.bF = true;
       if ((f.z || 0) > 2 && !K.air) { p = a_mix(a_res(a_jumpPose(f), wk), p, 0.65); o.air = true; }
@@ -2075,6 +2337,8 @@ function drawFighter(c, f, sx, sy) {
     pain: 0, open: false, lx: -face, lod: sc < 0.62, kid: a_isKid(look), boss: !!f.boss, dl: 0,
     mv: Math.max(-3, Math.min(3, vx * face * 0.9)) || (state === 'walk' ? 1 : 0), sway: Math.sin(an * 0.18) * 2.2
   };
+  const S = a_styOf(f);
+  o.S = S; o.bd = (S && S.build) || A_BD0;
   const T = a_target(f, look, o);
   if ((((an | 0) + ((f.id | 0) * 37)) % 170) < 6 && o.eyes === 'open') o.eyes = 'closed';
   let cur = f._ap;
@@ -2095,20 +2359,26 @@ function drawFighter(c, f, sx, sy) {
   // hit flash: draw the fighter into a buffer and wash it toward white there. (A canvas 'filter'
   // did the same but cost ~50x a normal draw, which made busy fights stutter.)
   const flash = f.flash > 0 && !a_fl.busy;
-  const C = flash ? a_flashBegin(c, sc) : c, sx0 = sx, sy0 = sy;
+  const C = flash ? a_flashBegin(c, sc * a_rsOf(f)) : c, sx0 = sx, sy0 = sy;
   if (flash) { sx = a_fl.ax; sy = a_fl.ay; }
   C.save();
   const superMove = state === 'attack' && f.atk && (f.atk.name === 'flame' || f.atk.name === 'bsuper'); // stays solid during the flame leap
   if (f.inv > 0 && f.team === 'hero' && !superMove && (((an / 3) | 0) & 1)) C.globalAlpha = 0.3;
-  C.translate(sx, sy); C.scale(face * sc * (1 + 0.11 * sq), sc * (1 - 0.1 * sq));
+  const rs = a_rsOf(f);
+  C.translate(sx, sy); C.scale(face * sc * rs * (1 + 0.11 * sq), sc * rs * (1 - 0.1 * sq));
   if (o.ang > 0.001) {
     const k2 = Math.min(1, o.ang / (A_PI / 2)), py = -48 * Math.max(0, 1 - o.ang / 1.5);
     C.translate(0, -11 * k2); C.translate(0, py); C.rotate(-o.ang); C.translate(0, -py);
   }
-  a_body(C, look, cur, o);
+  a_ink = o.lod ? 1 : A_INK;
+  try { a_body(C, look, cur, o); } finally { a_ink = 1; }
   C.restore();
   if (flash) a_flashEnd(c, sx0, sy0);
 }
+// fighters in the street are drawn a little larger than their logical size, closer to a comic panel;
+// menus, cutscenes and background people keep their own scale
+const A_RS = 1.1, A_INK = 1.3;
+function a_rsOf(f) { return f.bgPed || f.casual || !f.team || f.kind === 'cut' ? 1 : A_RS; }
 // ---- hit-flash buffer (shared) ----
 // a small pool, used round-robin, so a buffer is never redrawn while the frame still uses it
 const a_fl = { pool: [], i: 0, cv: null, x: null, busy: false, k: 1, ax: 0, ay: 0, bw: 0, bh: 0 };
@@ -2159,7 +2429,7 @@ function a_limb(c, J, cols, back, lx, lod, bul, stripes, seam) {
   c.beginPath();
   for (let i = 0; i < n; i++) { const a = J[i], b = J[i + 1]; a_segPath(c, a.x, a.y, b.x, b.y, a.w, b.w, bul[i][0], bul[i][1]); }
   for (let i = 0; i <= n; i++) { c.moveTo(J[i].x + J[i].w / 2, J[i].y); c.arc(J[i].x, J[i].y, J[i].w / 2, 0, A_TAU); }
-  c.fillStyle = OUT; c.strokeStyle = OUT; c.lineWidth = 4; c.lineJoin = 'round'; c.lineCap = 'round'; c.fill(); c.stroke();
+  c.fillStyle = OUT; c.strokeStyle = OUT; c.lineWidth = 4 * a_ink; c.lineJoin = 'round'; c.lineCap = 'round'; c.fill(); c.stroke();
   for (let i = 1; i < n; i++) {   // joint wedge
     const p = J[i - 1], q = J[i], r = J[i + 1];
     const ox = q.x - (p.x + r.x) / 2, oy = q.y - (p.y + r.y) / 2, l = Math.hypot(ox, oy) || 1;
@@ -2199,9 +2469,10 @@ function a_band(c, x0, y0, x1, y1, w, col, edge) {
   if (edge) { c.strokeStyle = edge; c.lineWidth = 0.9; c.beginPath(); c.moveTo(x0 + nx, y0 + ny); c.lineTo(x0 - nx, y0 - ny); c.moveTo(x1 + nx, y1 + ny); c.lineTo(x1 - nx, y1 - ny); c.stroke(); }
 }
 
-function a_shoe(c, x, y, rot, cc, w, back, lod) {
+function a_shoe(c, x, y, rot, cc, w, back, lod, fm) {
   const S = cc.shoe, kind = cc.shoeKind, k = Math.min(1.15, w), xe = 13.4 * k;
   c.save(); c.translate(x, y); c.rotate(rot);
+  if (fm && fm !== 1) c.scale(fm, fm);
   c.lineJoin = 'round'; c.lineCap = 'round';
   const col = back ? S.bb : S.b, shd = back ? S.bs : S.s;
   const upper = () => {
@@ -2235,10 +2506,31 @@ function a_shoe(c, x, y, rot, cc, w, back, lod) {
 }
 
 // fist (knuckle lines) or open hand, drawn at the wrist; h.ang is the forearm direction
-function a_hand(c, h, mode, back, glow, cc, bw, lx, lod) {
+// arm muscle definition: deltoid cap, biceps and forearm lines (front arm, bare skin only)
+function a_muscles(c, shx, shy, ex, ey, wx, wy, w0, we, sleeves, cc) {
+  if (sleeves === 'long') return;
+  const dx = ex - shx, dy = ey - shy, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, nx = uy, ny = -ux;
+  const fx = wx - ex, fy = wy - ey, fl = Math.hypot(fx, fy) || 1, vx = fx / fl, vy = fy / fl, mx = vy, my = -vx;
+  const P = (t, n) => [shx + dx * t + nx * n, shy + dy * t + ny * n];
+  c.lineCap = 'round';
+  if (sleeves === 'none') {   // deltoid cap
+    const a = P(0.3, w0 * 0.48), b = P(0.48, -w0 * 0.2), k = P(0.22, w0 * 0.05);
+    c.strokeStyle = cc.skin.d; c.lineWidth = 1.1; c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(k[0], k[1], b[0], b[1]); c.stroke();
+  }
+  // biceps bulge and its shadow edge
+  const bt0 = sleeves === 'short' ? 0.64 : 0.5;
+  const b0 = P(bt0, w0 * 0.42), b1 = P(0.9, we * 0.38), bk = P((bt0 + 0.9) / 2, w0 * 0.62);
+  c.strokeStyle = cc.skin.s; c.lineWidth = 1.2; c.beginPath(); c.moveTo(b0[0], b0[1]); c.quadraticCurveTo(bk[0], bk[1], b1[0], b1[1]); c.stroke();
+  // forearm muscle
+  const f0 = [ex + vx * fl * 0.12 - mx * we * 0.2, ey + vy * fl * 0.12 - my * we * 0.2], f1 = [ex + vx * fl * 0.62 - mx * we * 0.05, ey + vy * fl * 0.62 - my * we * 0.05];
+  const fk = [ex + vx * fl * 0.3 - mx * we * 0.42, ey + vy * fl * 0.3 - my * we * 0.42];
+  c.strokeStyle = cc.skin.s; c.lineWidth = 1; c.beginPath(); c.moveTo(f0[0], f0[1]); c.quadraticCurveTo(fk[0], fk[1], f1[0], f1[1]); c.stroke();
+}
+function a_hand(c, h, mode, back, glow, cc, bw, lx, lod, fm) {
   const S = cc.skin, col = glow ? '#ff9a30' : (back ? S.bb : S.b), shd = glow ? '#d85a10' : (back ? S.bs : S.s), hi = glow ? '#ffe9a0' : S.h;
   const k = Math.min(1.25, bw);
   c.save(); c.translate(h.x - Math.sin(h.ang) * 1.5, h.y - Math.cos(h.ang) * 1.5); c.rotate(A_PI / 2 - h.ang);
+  if (fm && fm !== 1) c.scale(fm, fm);
   c.lineJoin = 'round'; c.lineCap = 'round';
   const dotY = -Math.cos(h.ang) * lx - Math.sin(h.ang);   // >0: the +y side of the hand faces the light
   if (mode === 'open') {
@@ -2265,7 +2557,8 @@ function a_hand(c, h, mode, back, glow, cc, bw, lx, lod) {
 }
 function a_body(c, look, P, o) {
   const cc = a_cols(look), bulk = look.bulk || 1, bw = Math.pow(bulk, 0.75), bt = Math.pow(bulk, 0.9);
-  const kid = o.kid, kk = kid ? 0.82 : 1, kw = kid ? 0.86 : 1, lx = o.lx, lod = o.lod;
+  const kid = o.kid, kk = kid ? 0.82 : 1, kw = kid ? 0.86 : 1, lx = o.lx, lod = o.lod, bd = o.bd || A_BD0;
+  const lgW = bd.leg, lgA = 1 + (bd.leg - 1) * 0.5, amW = bd.arm, amA = 1 + (bd.arm - 1) * 0.6;   // ankles and wrists grow less
   const L1 = A_L1 * kk, L2 = A_L2 * kk, A1 = A_A1 * kk, A2 = A_A2 * kk, TL = A_TL * kk, ANK = A_ANK * kk;
   const L = P.lean + o.dl, CL = Math.cos(L), SL = Math.sin(L);
   const tf = L1 * Math.cos(P.fT) + L2 * Math.cos(P.fT - P.fK), tb = L1 * Math.cos(P.bT) + L2 * Math.cos(P.bT - P.bK);
@@ -2274,7 +2567,8 @@ function a_body(c, look, P, o) {
   const hx = P.ox, hy = -hipH - o.ty;
   const tp = (px, py) => ({ x: hx + px * CL - py * SL, y: hy + px * SL + py * CL });   // torso-local -> body
   const sh = tp(0, -TL);
-  const HS = kid ? 0.9 : 0.62, HN = kid ? 15.5 : 15.2, nk = L * 0.8 + P.hd * 0.6, hr = L * 0.5 + P.hd;
+  const HS = kid ? 0.9 : 0.62 * bd.hd, HN = kid ? 15.5 : 15.2 * (0.4 + bd.hd * 0.6), nk = L * 0.8 + P.hd * 0.6, hr = L * 0.5 + P.hd;
+  o.eh = kid ? 1 : bd.eye;
   const hc = { x: sh.x + Math.sin(nk) * HN + 1.8, y: sh.y - Math.cos(nk) * HN };
   const sleeves = look.sleeves || 'short', wk = o.weapon;
   const open = o.open;
@@ -2283,7 +2577,7 @@ function a_body(c, look, P, o) {
     const x0 = hx + hox, y0 = hy, kx = x0 + Math.sin(T) * L1, ky = y0 + Math.cos(T) * L1;
     const sa = T - K, ax = kx + Math.sin(sa) * L2, ay = ky + Math.cos(sa) * L2;
     const pc = cc.pants, wd = bw * kw;
-    const J = [{ x: x0, y: y0, w: 13.4 * wd }, { x: kx, y: ky, w: 9.6 * wd }, { x: ax, y: ay, w: 6.8 * wd }];
+    const J = [{ x: x0, y: y0, w: 13.4 * wd * lgW }, { x: kx, y: ky, w: 9.6 * wd * lgW }, { x: ax, y: ay, w: 6.8 * wd * lgA }];
     a_limb(c, J, [pc, pc], back, lx, lod, [[1.7, 0.7], [1.9, 0.1]], look.stripes, cc.denim && !back ? a_sh(pc.b, 0.3) : null);
     const ux = Math.sin(sa), uy = Math.cos(sa);
     if (!lod && !back) {
@@ -2309,7 +2603,7 @@ function a_body(c, look, P, o) {
       a_band(c, ax - ux * 3.2, ay - uy * 3.2, ax - ux * 0.4, ay - uy * 0.4, 7.4 * wd, back ? pc.bs : pc.d, lod ? null : OUT);
       if (kind === 'sneaker' && !lod) a_band(c, ax + ux * 0.2, ay + uy * 0.2, ax + ux * 2.4, ay + uy * 2.4, 6.4 * wd, back ? '#bdbdbd' : '#ececec', null);
     }
-    a_shoe(c, ax, ay + 1.5 * kk, Math.max(-1.1, Math.min(0.5, -sa * 0.7)), cc, bw * kw, back, lod);
+    a_shoe(c, ax, ay + 1.5 * kk, Math.max(-1.1, Math.min(0.5, -sa * 0.7)), cc, bw * kw, back, lod, bd.foot);
   };
 
   const arm = (shx, shy, A, E, back) => {
@@ -2318,15 +2612,17 @@ function a_body(c, look, P, o) {
     const up = sleeves === 'none' ? cc.skin : sleeves === 'short' ? cc.shirt : (cc.jacket || cc.shirt);
     const lo = sleeves === 'long' ? up : cc.skin;
     let J, cols, bul;
+    const mb = amW * amW;   // muscle bulge grows faster than the arm itself
     if (sleeves === 'short') {
       const t = 0.6, mx = shx + (ex - shx) * t, my = shy + (ey - shy) * t;
-      J = [{ x: shx, y: shy, w: 10.6 * wd }, { x: mx, y: my, w: 9.6 * wd }, { x: ex, y: ey, w: 7.8 * wd }, { x: wx, y: wy, w: 5.8 * wd }];
-      cols = [up, cc.skin, cc.skin]; bul = [[1.6, 1.0], [0.4, 0.3], [1.5, 0.1]];
+      J = [{ x: shx, y: shy, w: 10.6 * wd * amW }, { x: mx, y: my, w: 9.6 * wd * amW }, { x: ex, y: ey, w: 7.8 * wd * amW }, { x: wx, y: wy, w: 5.8 * wd * amA }];
+      cols = [up, cc.skin, cc.skin]; bul = [[1.6 * mb, 1.0 * mb], [0.4 * mb, 0.3], [1.5 * mb, 0.1]];
     } else {
-      J = [{ x: shx, y: shy, w: 10.6 * wd }, { x: ex, y: ey, w: 7.8 * wd }, { x: wx, y: wy, w: 5.8 * wd }];
-      cols = [up, lo]; bul = [[1.7, 0.6], [1.5, 0.1]];
+      J = [{ x: shx, y: shy, w: 10.6 * wd * amW }, { x: ex, y: ey, w: 7.8 * wd * amW }, { x: wx, y: wy, w: 5.8 * wd * amA }];
+      cols = [up, lo]; bul = [[1.7 * mb, 0.6 * mb], [1.5 * mb, 0.1]];
     }
     a_limb(c, J, cols, back, lx, lod, bul, look.stripes && sleeves === 'long' && !!look.jacket, null);
+    if (!lod && !back) a_muscles(c, shx, shy, ex, ey, wx, wy, J[0].w, J[J.length - 2].w, sleeves, cc);
     if (!lod) {
       if (sleeves === 'short') a_band(c, J[1].x - Math.sin(A) * 0.5, J[1].y - Math.cos(A) * 0.5, J[1].x + Math.sin(A) * 1.4, J[1].y + Math.cos(A) * 1.4, 10.8 * wd, back ? cc.shirt.bs : cc.shirt.s, OUT);
       if (sleeves === 'long') {
@@ -2339,9 +2635,9 @@ function a_body(c, look, P, o) {
     }
     return { x: wx, y: wy, ang: fa };
   };
-  const hnd = (h, back, glow) => a_hand(c, h, open && !wk ? 'open' : 'fist', back, glow, cc, bw * kw, lx, lod);
+  const hnd = (h, back, glow) => a_hand(c, h, open && !wk ? 'open' : 'fist', back, glow, cc, bw * kw, lx, lod, bd.fist);
 
-  const sF = tp(6.4 * bt * kw, -TL + 3.6), sB = tp(-5.6 * bt * kw, -TL + 3.6);
+  const sF = tp(6.4 * bt * kw * bd.sh, -TL + 3.6), sB = tp(-5.6 * bt * kw * bd.sh, -TL + 3.6);
   const flame = o.flame > 0;
 
   // back arm (behind body) unless it is the punching arm
@@ -2470,8 +2766,8 @@ function a_weapon(c, kind, x, y, ang) {
 }
 function a_torso(c, look, cc, bt, o, TL) {
   const lx = o.lx, sd = -lx, lod = o.lod;
-  const bx = look.belly ? 7 * Math.min(1.3, bt) : 0;
-  const SW = 11.6 * bt, WW = 7.6 * bt, HW = 8.8 * bt;
+  const bx = look.belly ? 7 * Math.min(1.3, bt) : 0, bd = o.bd || A_BD0;
+  const SW = 11.6 * bt * bd.sh, WW = 7.6 * bt * bd.wa, HW = 8.8 * bt * (0.5 + bd.wa * 0.5);
   const jk = look.jacket ? cc.jacket : null, suit = !!(jk && look.tie), coat = !!look.coat;
   const sl = look.sleeves || 'short';
   const tank = !jk && sl === 'none', vest = !!jk && sl === 'none';
@@ -2574,10 +2870,24 @@ function a_torso(c, look, cc, bt, o, TL) {
   }
   function hx2(x) { return lx < 0 ? x : -x; }
   if (suit && look.stripes) { c.strokeStyle = 'rgba(255,255,255,0.17)'; c.lineWidth = 0.8; c.beginPath(); for (let x = -SW; x < SW + bx; x += 4.2) { c.moveTo(x, topY); c.lineTo(x, hemY); } c.stroke(); }
-  // two-tone shading and rim light
-  c.fillStyle = 'rgba(8,10,30,0.2)'; c.fillRect(sd > 0 ? SW * 0.42 : -SW - 8, topY, SW * 0.7 + bx + 8, TL + 14);
-  c.fillStyle = 'rgba(8,10,30,0.13)'; c.fillRect(-SW - 6, -TL * 0.2, SW * 2 + bx + 12, TL);
-  if (!lod) { c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(sd > 0 ? -SW - 3 : SW + bx * 0.2 - 1.2, topY, 3.4, TL + 14); }
+  // comic cel shading: one hard-edged shadow shape on the side away from the light, ink hatching
+  // inside it, a darker band under the ribs and a warm rim light on the lit edge
+  const far = sd > 0 ? SW + bx + 8 : -SW - 8;
+  const sx0 = sd > 0 ? SW * 0.3 + bx * 0.2 : -SW * 0.42, sx1 = sd > 0 ? SW * 0.12 + bx * 0.4 : -SW * 0.2, sx2 = sd > 0 ? WW * 0.3 + bx * 0.6 : -WW * 0.4;
+  c.fillStyle = 'rgba(14,8,34,0.3)';
+  c.beginPath(); c.moveTo(sx0, topY); c.quadraticCurveTo(sx1, -TL * 0.55, sx2, hemY + 4); c.lineTo(far, hemY + 4); c.lineTo(far, topY); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(14,8,34,0.14)'; c.beginPath(); c.moveTo(-SW - 6, -TL * 0.16); c.quadraticCurveTo(bx * 0.5, -TL * 0.3, SW + bx + 6, -TL * 0.16); c.lineTo(SW + bx + 6, hemY + 4); c.lineTo(-SW - 6, hemY + 4); c.closePath(); c.fill();
+  if (!lod) {
+    c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 0.9; c.lineCap = 'round'; c.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const yy = -TL * 0.78 + i * TL * 0.17, xe = sd > 0 ? SW + bx * 0.6 : -SW, xs = xe - sd * (5.5 - i * 0.6);
+      c.moveTo(xs, yy + 3.2); c.lineTo(xe, yy);
+    }
+    c.stroke();
+    const rx = sd > 0 ? -SW + 0.4 : SW + bx * 0.2 - 0.4;
+    c.strokeStyle = 'rgba(255,232,196,0.42)'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(rx, -TL + 4); c.quadraticCurveTo(rx - sd * 0.6, -TL * 0.5, rx + sd * 2.6, hemY - 1); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 0.9; c.stroke();
+  }
   c.restore();
   U(); a_outline(c, 2.3); c.stroke();
 
@@ -2641,7 +2951,7 @@ function a_torso(c, look, cc, bt, o, TL) {
 function a_head(c, look, o) {
   const cc = a_cols(look), hs = look.hairStyle || 'short', an = o.anim || 0, ow = o.ow || 1, lx = o.lx || -1, lod = !!o.lod;
   const SK = cc.skin, HR = cc.hair, R = 12.5, sd = -lx;
-  const ol = w => { c.lineWidth = w * ow; c.strokeStyle = OUT; c.lineJoin = 'round'; c.lineCap = 'round'; };
+  const ol = w => { c.lineWidth = w * ow * a_ink; c.strokeStyle = OUT; c.lineJoin = 'round'; c.lineCap = 'round'; };
   const hx = x => (lx < 0 ? x : -x);
   const sway = o.sway || 0, mv = o.mv || 0;
   const hv = ((look.bulk || 1) >= 1.3 || look.belly) ? 1 : 0;
@@ -2713,9 +3023,10 @@ function a_head(c, look, o) {
   } else if (o.eyes === 'x') {
     ol(1.6); c.beginPath(); c.moveTo(3, -4); c.lineTo(8, 1); c.moveTo(8, -4); c.lineTo(3, 1); c.stroke();
   } else {
-    const big = o.scared ? 1.25 : 1;
-    c.fillStyle = '#f6f6f2'; ol(1.2); c.beginPath(); c.ellipse(ex, ey, 3.1 * big, 2.8 * big, 0, 0, A_TAU); c.fill(); c.stroke();
-    c.save(); c.beginPath(); c.ellipse(ex, ey, 3.1 * big, 2.8 * big, 0, 0, A_TAU); c.clip();
+    const big = o.scared ? 1.25 : 1, eh = o.scared ? 1 : (o.eh || 1);   // eh < 1: narrow, hard-eyed stare
+    if (eh < 1 && !lod) { c.fillStyle = SK.s; c.beginPath(); c.ellipse(ex - 0.2, ey - 1.6, 4.8, 2.9, -0.12, 0, A_TAU); c.fill(); }   // eye socket shadow
+    c.fillStyle = '#f6f6f2'; ol(1.2); c.beginPath(); c.ellipse(ex, ey, 3.1 * big, 2.8 * big * eh, 0, 0, A_TAU); c.fill(); c.stroke();
+    c.save(); c.beginPath(); c.ellipse(ex, ey, 3.1 * big, 2.8 * big * eh, 0, 0, A_TAU); c.clip();
     c.fillStyle = '#2a1c12'; c.beginPath(); c.arc(ex + 1.5, ey + 0.1, (o.scared ? 1.6 : 2.2), 0, A_TAU); c.fill();
     c.fillStyle = '#050505'; c.beginPath(); c.arc(ex + 1.8, ey + 0.1, o.scared ? 0.8 : 1.1, 0, A_TAU); c.fill();
     c.fillStyle = '#fff'; c.beginPath(); c.arc(ex + 2.2, ey - 0.9, 0.6, 0, A_TAU); c.fill();
@@ -2726,12 +3037,12 @@ function a_head(c, look, o) {
     ol(1.6); c.beginPath();
     if (o.brow >= 0.9) { c.moveTo(ex - 3.4, ey - 2.4); c.lineTo(ex + 3.6, ey - 0.8); }
     else if (o.brow > 0.2) { c.moveTo(ex - 3.4, ey - 2.2); c.lineTo(ex + 3.6, ey - 1.8); }
-    else c.ellipse(ex, ey, 3.1 * big, 2.8 * big, 0, 1.08 * A_PI, 1.92 * A_PI);
+    else c.ellipse(ex, ey, 3.1 * big, 2.8 * big * eh, 0, 1.08 * A_PI, 1.92 * A_PI);
     c.stroke();
     if (!lod) { c.strokeStyle = SK.s; c.lineWidth = 0.9 * ow; c.beginPath(); c.ellipse(ex, ey + 0.4, 3.6, 3.3, 0, 0.25 * A_PI, 0.8 * A_PI); c.stroke(); }
   }
   // brow
-  c.strokeStyle = cc.brow; c.lineCap = 'round'; c.lineWidth = 2.5 * ow;
+  c.strokeStyle = cc.brow; c.lineCap = 'round'; c.lineWidth = ((o.eh || 1) < 1 ? 3.2 : 2.5) * ow;
   c.beginPath();
   if (o.scared) { c.moveTo(2.4, -8.8); c.lineTo(9.4, -10.2); }
   else if (pain) { c.moveTo(2.4, -6.2); c.lineTo(9.4, -9.4); }
@@ -2880,7 +3191,8 @@ function a_hatCap(c, col, ow, lx, lod) {
 // HUD portrait: head only, centred at (x, y), scale s
 function drawHead(c, look, x, y, s) {
   c.save(); c.translate(x, y); c.scale(s || 1, s || 1);
-  a_head(c, look || a_defLook(), { anim: a_T(), brow: 0.35, mouth: 0, eyes: 'open', smile: 0, gag: false, scared: false, lx: -1, ow: 1, sway: 0, mv: 0, pain: 0, lod: false });
+  const lk = look || a_defLook(), S = a_styOf({ look: lk });
+  a_head(c, lk, { anim: a_T(), brow: 0.35, mouth: 0, eyes: 'open', smile: 0, gag: false, scared: false, lx: -1, ow: 1, sway: 0, mv: 0, pain: 0, lod: false, eh: S && S.build ? S.build.eye : 1 });
   c.restore();
 }
 
