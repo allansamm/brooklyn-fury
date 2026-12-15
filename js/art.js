@@ -2408,7 +2408,7 @@ function drawFighter(c, f, sx, sy) {
 // fighters in the street are drawn a little larger than their logical size, closer to a comic panel;
 // menus, cutscenes and background people keep their own scale
 // big fighters (bosses, mini-bosses) grow less so they still fit the screen
-const A_RS = 1.2, A_INK = 1.35;
+const A_RS = 1.05, A_INK = 1.35;
 function a_rsOf(f) {
   if (f.bgPed || f.casual || !f.team || f.kind === 'cut') return 1;
   const sc = f.scale || 1;
